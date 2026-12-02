@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: |
+          set -euo pipefail
+          for project in \
+            src/Omnia.Api/Omnia.Api.csproj \
+            src/Omnia.Client/Omnia.Client.csproj \
+            tests/Omnia.Api.Tests/Omnia.Api.Tests.csproj \
+            tests/Omnia.Client.Tests/Omnia.Client.Tests.csproj; do
+            dotnet restore "$project"
+          done
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          for project in \
+            src/Omnia.Api/Omnia.Api.csproj \
+            src/Omnia.Client/Omnia.Client.csproj \
+            tests/Omnia.Api.Tests/Omnia.Api.Tests.csproj \
+            tests/Omnia.Client.Tests/Omnia.Client.Tests.csproj; do
+            dotnet build --no-restore "$project"
+          done
+
+      - name: Client tests
+        run: dotnet test --no-build tests/Omnia.Client.Tests/Omnia.Client.Tests.csproj
+
+      - name: API tests (Testcontainers)
+        run: dotnet test --no-build tests/Omnia.Api.Tests/Omnia.Api.Tests.csproj
+
+      - name: Docker context excludes secrets and host build output
+        run: |
+          set -euo pipefail
+          printf 'Jwt__Secret=ci-canary\n' > .env
+          mkdir -p src/Omnia.Api/bin
+          printf 'canary\n' > src/Omnia.Api/bin/canary.txt
+          docker build --no-cache -f src/Omnia.Api/Dockerfile -t omnia-api-ci .
+          test -f .dockerignore
+          grep -qx '.env' .dockerignore
+          grep -qx '\*\*/bin' .dockerignore
+          grep -qx '\*\*/obj' .dockerignore
