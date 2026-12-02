@@ -27,33 +27,53 @@ docker version      # server section must be present (engine running)
 
 ---
 
-## 2. Start the backend (PostgreSQL + API)
+## 2. Configure secrets
+
+```bash
+cp .env.example .env
+```
+
+Generate a signing key and a database password, then put both in `.env`:
+
+```bash
+openssl rand -base64 48   # Jwt__Secret
+openssl rand -base64 24   # POSTGRES_PASSWORD; also paste it into ConnectionStrings__Default
+```
+
+The stack fails closed: `docker compose up` refuses to start without `POSTGRES_PASSWORD` and
+`Jwt__Secret`, and the API refuses a secret that is missing, shorter than 32 bytes, low-entropy, or a
+known example value (including the old `replace-with-...` placeholder). Store production secrets in a
+secret manager, not in a committed file.
+
+---
+
+## 3. Start the backend (PostgreSQL + migration job + API)
 
 From the repository root:
 
 ```bash
-# create your local environment file (already gitignored)
-cp .env.example .env
-# then edit .env and set a strong Jwt__Secret (the other defaults are fine for local use)
-
 docker compose up --build
 ```
 
-This builds the API image, starts PostgreSQL, applies EF Core migrations on startup, and serves the
-API at **http://localhost:8080**.
+This builds the API image, starts PostgreSQL, runs the one-shot `migrate` service (advisory-locked
+EF Core migrations), and only then starts the API. The API never applies schema changes itself.
 
 Verify it is up:
 
 ```bash
-curl -i http://localhost:8080/health      # expect: HTTP/1.1 200 OK
-docker compose ps                          # postgres + api should be "healthy"
+curl -i http://localhost:8080/live       # process is alive: 200
+curl -i http://localhost:8080/ready      # DB reachable + schema current: 200, otherwise 503
+docker compose ps -a                      # postgres + api healthy, migrate exited 0
 ```
 
-Stop it later with `docker compose down` (add `-v` to also drop the database volume).
+`/health` is kept as an alias for readiness. Stop later with `docker compose down`.
+
+> **`docker compose down -v` is destructive.** It deletes the `postgres-data` volume and every
+> account and clip. It is not part of an upgrade. See [Backup and restore](#7-backup-and-restore).
 
 ---
 
-## 3. Run the Desktop client
+## 4. Run the Desktop client
 
 In a second terminal (leave the backend running):
 
@@ -64,25 +84,34 @@ dotnet run --project src/Omnia.Client.Desktop
 The client talks to `http://localhost:8080` by default. To point it elsewhere:
 
 ```bash
-OMNIA_API_BASE_URL=http://localhost:8080 dotnet run --project src/Omnia.Client.Desktop
+OMNIA_API_BASE_URL=https://relay.example.com dotnet run --project src/Omnia.Client.Desktop
 ```
+
+Only loopback URLs may use plaintext HTTP. Any remote `http://` URL is rejected before the first
+request, because credentials, clips, and bearer tokens would otherwise travel in the clear. Terminate
+TLS at a reverse proxy that forwards WebSockets and `X-Forwarded-For` (see `deploy/nginx.conf`).
 
 ---
 
-## 4. Use the app
+## 5. Use the app
 
-1. **Create an account / sign in** — enter an email and password (register on first use).
-2. **Add a clip** — type text in the input and submit. It appears at the top of the list.
+1. **Create an account / sign in** — enter an email and password (register on first use; minimum 8
+   characters, maximum 128; email maximum 254).
+2. **Add a clip** — type text in the input and submit. It appears at the top of the list. Clips are
+   limited to 8 KiB of UTF-8 content.
 3. **Copy / delete** — use a clip's **Copy** button to put it on the OS clipboard, or **Delete**.
 4. **Sign in on a second device** (another Desktop instance) with the same account — clips sync in
    real time, both ways.
 5. **Automatic clipboard sync** (Desktop, on by default) — copy text in any other program; it uploads
    automatically. A clip created on another device is written straight to this device's clipboard.
    Use the workspace toggle to **pause/resume**; the choice is remembered across restarts.
+6. **Session lifetime** — access tokens last 15 minutes and refresh automatically. Signing out revokes
+   the refresh token and the session immediately. If a session expires or is revoked, the client
+   clears its stored credentials and returns to the login screen with a "Session expired" notice.
 
 ---
 
-## 5. Run the tests
+## 6. Run the tests
 
 ```bash
 # Client tests — fakes only, no Docker required
@@ -92,23 +121,52 @@ dotnet test tests/Omnia.Client.Tests
 dotnet test tests/Omnia.Api.Tests
 ```
 
-Expected (at the time of writing):
-
-| Suite | Result |
-|---|---|
-| `Omnia.Client.Tests` | Passed: 138, Failed: 0 |
-| `Omnia.Api.Tests` | Passed: 62, Failed: 0 |
+The API suite covers migration/readiness failures, concurrent startup, token rotation/revocation,
+rate limiting, clip limits/pagination/quota/retention, hub tokens, and log redaction. Testcontainers
+pulls `postgres:16` on first run.
 
 See [checklist_mvp.md](checklist_mvp.md) for how each user story maps to these tests.
 
 ---
 
-## 6. Troubleshooting
+## 7. Backup and restore
 
-- **Cannot connect / migrations not applied** — confirm `postgres` is healthy (`docker compose ps`)
-  and that `ConnectionStrings__Default` in `.env` matches the compose service credentials.
-- **401 from the API** — the `Jwt__Secret` used to issue the token differs from the API's; keep it
-  consistent.
+Backups use `pg_dump` from the running compose stack, gzip-compressed, with retention and optional
+off-host copy (`rclone`):
+
+```bash
+BACKUP_DIR=/srv/omnia-backups BACKUP_REMOTE=s3:omnia-backups/postgres bash deploy/backup.sh
+```
+
+Schedule it (for example a daily cron entry) and alert if it exits non-zero. **RPO** is the backup
+interval; **RTO** is a restore drill, typically minutes for a small instance.
+
+Restore into an empty stack:
+
+```bash
+docker compose down                 # keep the volume; never use -v
+bash deploy/restore.sh /srv/omnia-backups/omnia-20261202T030000Z.dump.gz
+```
+
+The script verifies the archive, asks for the database name, restores with `pg_restore`, then brings
+the migration job and API back up. Rehearse this before you need it. Full runbook:
+[deploy/README.md](deploy/README.md).
+
+---
+
+## 8. Troubleshooting
+
+- **API container restarts / `/ready` is 503** — check `docker compose logs migrate api`. A failed
+  migration exits non-zero on purpose; a pending schema with `Database__MigrateOnStartup=false` also
+  fails startup rather than serving a broken schema.
+- **`docker compose up` refuses to start** — `POSTGRES_PASSWORD` or `Jwt__Secret` is missing. Generate
+  them as shown above; there are deliberately no defaults.
+- **401 from the API** — the access token expired or the session was revoked. The client refreshes
+  once; if that fails it returns to login. Keep `Jwt__Secret` identical across API replicas.
+- **Hub never connects over HTTPS** — the proxy must forward WebSockets and `Upgrade` headers; see
+  `deploy/nginx.conf`.
+- **Browser client blocked with a CORS error** — add the browser origin to
+  `Cors__AllowedOrigins__*` and restart the API.
 - **`NETSDK1147: workloads must be installed`** — you ran a repo-wide `dotnet build/test`, which also
   builds the mobile heads. Build the Desktop head instead, or run `dotnet workload restore`.
 - **Port 8080 already in use** — set `API_PORT=8090` in `.env` and restart compose; then point the

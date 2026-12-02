@@ -40,15 +40,20 @@ Create your environment file and fill in the secrets:
 
 ```bash
 cp .env.example .env
+# Generate a signing key and a database password, then put them in .env:
+openssl rand -base64 48   # Jwt__Secret
+openssl rand -base64 24   # POSTGRES_PASSWORD (also paste it into ConnectionStrings__Default)
 ```
 
-Then build and run PostgreSQL plus the API:
+Then build and run PostgreSQL, the one-shot migration job, and the API:
 
 ```bash
 docker compose up --build
 ```
 
-The API listens on `http://localhost:8080` and applies EF Core migrations on startup.
+The `migrate` service applies EF Core migrations and exits; the API starts only after it succeeds and never applies
+schema changes itself. The API listens on `http://localhost:8080`. Readiness (database reachable, schema current) is
+`/ready`; `/live` is process liveness only.
 
 To run the API locally instead of in Docker (with PostgreSQL still in Docker), supply the connection string and JWT
 secret as environment variables. The Compose values use the in-network host name `postgres`, so point a local run at
@@ -62,7 +67,7 @@ dotnet run --project src/Omnia.Api
 ```
 
 The `http` launch profile serves the API on `http://localhost:5242`. Point the client at it with
-`OMNIA_API_BASE_URL=http://localhost:5242`.
+`OMNIA_API_BASE_URL=http://localhost:5242` (loopback may use HTTP; every remote URL must be HTTPS).
 
 ### 2. Run the client
 
@@ -120,14 +125,28 @@ Server settings come from environment variables (as in the local-run example abo
 | Variable                    | Purpose                                  |
 |-----------------------------|------------------------------------------|
 | `ConnectionStrings__Default`| PostgreSQL connection string             |
-| `Jwt__Secret`               | HMAC signing key (use a long random value)|
+| `Jwt__Secret`               | HMAC signing key; required, 32+ bytes, examples rejected |
 | `Jwt__Issuer`               | JWT issuer                               |
 | `Jwt__Audience`             | JWT audience                             |
+| `Jwt__Lifetime`             | Access-token lifetime (default 15 minutes) |
+| `Jwt__RefreshTokenLifetime` | Refresh-token lifetime (default 30 days) |
+| `Jwt__HubTokenLifetime`     | Hub-token lifetime (default 60 seconds)  |
+| `Clips__MaxPerUser`         | Per-account clip quota (default 10000)   |
+| `Clips__RetentionDays`      | Delete clips older than this (default 90; 0 disables) |
+| `Database__MigrateOnStartup`| Apply migrations at startup (compose API sets `false`) |
+| `Database__MigrateOnly`     | Apply migrations and exit (used by the `migrate` job) |
+| `Database__MaxPoolSize`     | Npgsql pool size (default 20)            |
+| `Database__CommandTimeoutSeconds` | Command timeout (default 15)       |
+| `OpenTelemetry__Endpoint`   | OTLP collector URL; empty disables export |
+| `ForwardedHeaders__KnownProxies__0` | Trusted proxy address for `X-Forwarded-For` (rate limiting) |
 | `Cors__AllowedOrigins__0`   | Browser client origin allowed by CORS (add `__1`, `__2`, ... for more) |
 
-`.env.example` lists the same keys for Docker Compose. Never commit a real `.env`.
+`.env.example` lists the same keys for Docker Compose. Never commit a real `.env`. The stack has no default
+database password or signing key: `docker compose up` fails fast until you provide them, and the API rejects the
+example values that used to ship in this repository.
 
 The client reads its API base URL from the `OMNIA_API_BASE_URL` environment variable (default `http://localhost:8080`).
+Non-loopback HTTP URLs are rejected before the first request.
 
 ## Relay Hosting
 
@@ -190,23 +209,28 @@ Omnia.slnx
 
 ## How It Works
 
-1. **Sign in** — the client posts credentials to `/auth/login` and stores the returned JWT.
-2. **Connect** — the client opens a SignalR connection to `/hubs/clips`, authenticated with the JWT.
+1. **Sign in** — the client posts credentials to `/auth/login` and stores a 15-minute access token plus a rotating
+   refresh token. The refresh token is persisted encrypted (DPAPI on Windows, AES-GCM elsewhere) and never in
+   browser `localStorage`.
+2. **Connect** — the client exchanges the access token for a 60-second hub token and opens a SignalR connection to
+   `/hubs/clips`. Reconnects fetch a fresh hub token instead of reusing the long-lived one.
 3. **Sync** — typing a clip sends `POST /clips`; the server saves it and broadcasts `OnClipCreated` to every device
    on that account. Swiping a clip sends `DELETE /clips/{id}` and broadcasts `OnClipDeleted`.
 4. **Auto-sync** — on a supported head, a change to the OS clipboard is uploaded automatically, and an incoming
    clip from another device is written to the local OS clipboard. Values Omnia itself wrote are suppressed so they
    are not echoed back; the pause toggle turns this off in both directions.
-5. **Recover** — if the connection drops, the client shows Reconnecting, retries, and re-fetches `GET /clips` once it
-   is back online.
+5. **Recover** — if the connection drops, the client shows Reconnecting, retries, and re-fetches the first page of
+   `GET /clips?limit=50` once it is back online. Older pages are loaded on demand. An expired or revoked session
+   clears the stored credentials and returns to the login screen with a "Session expired" notice.
 
 ## Troubleshooting
 
-- **Migrations not applied / cannot connect:** confirm the `postgres` container is healthy (`docker compose ps`) and
-  that `ConnectionStrings__Default` matches the compose service name and credentials.
-- **401 from the API:** the JWT secret differs between the API process and the one that issued the token; make sure
-  `Jwt__Secret` is the same everywhere.
+- **Migrations not applied / cannot connect:** confirm the `migrate` job exited 0 (`docker compose ps -a`) and that
+  `ConnectionStrings__Default` matches the compose service name and credentials. `/ready` reports pending migrations.
+- **401 from the API:** the access token expired or the session was revoked. The client refreshes automatically once;
+  if the refresh token is also invalid it returns to the login screen. Keep `Jwt__Secret` consistent across replicas.
 - **Hub never connects over HTTP:** SignalR needs WebSockets or a supported transport; use HTTPS outside local dev.
+  The proxy must forward `Upgrade`/`Connection` headers (see `deploy/nginx.conf`).
 - **Browser client blocked with a CORS error:** the API only allows the origins listed in `Cors__AllowedOrigins__*`.
   Add the browser origin (default local dev origin is `http://localhost:5000`) and restart the API.
 - **`NETSDK1147: workloads must be installed`:** the mobile heads need the `android`/`ios` workloads; run

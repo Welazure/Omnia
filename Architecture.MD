@@ -97,26 +97,38 @@ Rules:
 
 ## Authentication
 
-- `POST /auth/register` and `POST /auth/login` return a signed JWT and user info.
+- `POST /auth/register` and `POST /auth/login` return a short-lived access JWT, a rotating refresh token, and user info.
 - Passwords are hashed with `Microsoft.AspNetCore.Identity.PasswordHasher`; the plaintext is never stored.
-- The JWT carries the user id (`sub`) and email, and is signed with an HMAC secret from configuration.
-- REST endpoints are protected with `[Authorize]` and the JWT bearer handler.
-- The SignalR hub is authenticated with the same token, passed via the `access_token` query string.
-- Tokens are stored client-side through `ITokenStore`. The desktop implementation writes the JWT to a plaintext
-  file under the user's application-data directory; OS-level encryption, mobile `SecureStorage`, and browser
-  storage are wired in the platform heads (Phase 7).
+- Access tokens last 15 minutes and carry the user id (`sub`), session id (`sid`), and token version (`ver`).
+- Every authenticated request checks the session row: sign-out, "sign out everywhere", and password changes revoke
+  access immediately instead of waiting for the token to expire.
+- Refresh tokens are random 48-byte values stored only as SHA-256 hashes; each use rotates the secret in place.
+- The SignalR hub does not accept the access token. The client exchanges it for a 60-second, hub-audience token
+  (`GET /auth/hub-token`), which is the only credential that ever appears in the `access_token` query string.
+- REST endpoints are protected with `[Authorize]` and the JWT bearer handler; token type and audience are checked
+  against the endpoint so a hub token cannot call REST and an access token cannot open the hub.
+- `ITokenStore` persists the session. Desktop encrypts it with DPAPI (Windows) or AES-GCM with a per-user 0600 key
+  file (other platforms); the browser uses `sessionStorage`, never `localStorage`.
+
 
 ## REST API Surface
 
 | Method | Route             | Auth | Body                     | Result                         |
 |--------|-------------------|------|--------------------------|--------------------------------|
-| POST   | /auth/register    | no   | email, password          | 201 `AuthResponse` (token+user)|
+| POST   | /auth/register    | no   | email, password          | 201 `AuthResponse` (tokens+user)|
 | POST   | /auth/login       | no   | email, password          | 200 `AuthResponse`             |
-| GET    | /clips            | yes  | —                        | 200 `ClipDto[]` (newest first) |
+| POST   | /auth/refresh     | no   | refreshToken, deviceId   | 200 rotated `AuthResponse`     |
+| POST   | /auth/logout      | no   | refreshToken             | 204 (session revoked)          |
+| POST   | /auth/logout-all  | yes  | —                        | 204 (all devices revoked)      |
+| POST   | /auth/password    | yes  | currentPassword,newPassword | 204 (sessions revoked)      |
+| GET    | /auth/hub-token   | yes  | —                        | 200 `HubTokenResponse` (60 s)  |
+| GET    | /clips            | yes  | limit, before (query)    | 200 `ClipPage` + `nextCursor`  |
 | POST   | /clips            | yes  | content, deviceId        | 201 `ClipDto`                  |
 | DELETE | /clips/{id}       | yes  | —                        | 204                            |
+| GET    | /live             | no   | —                        | 200 (process liveness)         |
+| GET    | /ready            | no   | —                        | 200 / 503 (DB + schema)        |
 
-Errors are returned as RFC 7807 `ProblemDetails`.
+Errors are returned as RFC 7807 `ProblemDetails`; oversized clips and quota exhaustion return 413, rate limits 429.
 
 ## Realtime (SignalR)
 
@@ -153,7 +165,7 @@ Client services:
 | `IApiClient`     | Typed `HttpClient`: register, login, get/create/delete clips          |
 | `IRealtimeClient`| Wraps `HubConnection`: connect with token, raise clip events           |
 | `IClipboardService` | Reads/sets text on the OS clipboard (platform-specific implementation) |
-| `ITokenStore`    | Persists and reads the JWT across platforms                            |
+| `ITokenStore`    | Persists the access + refresh session (encrypted at rest)              |
 | `IClipboardMonitor` | Polls the OS clipboard and raises a change event for external edits  |
 | `ClipboardWriteGuard` | Marks a value Omnia wrote so the monitor never re-raises it        |
 | `ClipboardSyncCoordinator` | Debounces local changes and uploads them when enabled             |
@@ -165,8 +177,8 @@ ViewModels use `[ObservableProperty]` and `[RelayCommand]` from CommunityToolkit
 
 ## Data Flow
 
-- **Sign in:** client posts credentials → receives JWT → stores it → connects the hub with the token → loads clips
-  via `GET /clips`.
+- **Sign in:** client posts credentials → receives a short access token and a refresh token → stores both → connects
+  the hub with a fresh 60-second hub token → loads the first page of clips via `GET /clips?limit=50`.
 - **Create clip:** client optimistically clears the input → `POST /clips` → server saves and broadcasts
   `OnClipCreated` to the user's group → every device (including the sender) appends the returned clip.
 - **Delete clip:** swiping calls `DELETE /clips/{id}` → server deletes and broadcasts `OnClipDeleted` → every device
@@ -197,15 +209,18 @@ external change, and the server skips a clip identical to the account's newest o
 
 ## Security
 
-- HTTPS in all deployed environments.
-- Passwords hashed, never logged.
-- JWT signed with a server-side secret; secret and connection string come from configuration/environment, not source.
+- HTTPS in all deployed environments; clients refuse non-loopback plaintext URLs.
+- Passwords hashed, never logged; logs contain the route and a hashed user id, never query strings or clip content.
+- JWT signed with a server-side secret that is validated at startup (length, entropy, known placeholders rejected).
+- Access tokens are short-lived and revocable through the session row; refresh tokens are stored hashed and rotated.
+- Auth endpoints are rate limited per address and per account, and credentials are length-capped before hashing.
+- Clips are capped at 8 KiB and 30 KiB serialized, with per-user quota and configurable retention.
 - All clip operations are scoped to the authenticated user id; there is no cross-user access path.
 
 ## Error Handling
 
 - API returns `ProblemDetails` with appropriate status codes (400 validation, 401 unauthenticated, 409 duplicate
-  email, 500 unexpected).
+  email, 413 oversized/quota, 429 rate limited, 503 database unavailable with `Retry-After`).
 - Client shows a non-blocking error message and keeps the input text when a create fails, so nothing is lost.
 - Failed realtime delivery is recovered by the resync-on-reconnect step.
 
@@ -222,13 +237,24 @@ The API is a self-contained relay with no dependency on any external service. It
 image runs self-hosted for a single user or as a shared instance for many. The only thing that changes between
 models is where it is hosted and what the clients' API base URL points at.
 
-`docker-compose.yml` runs two services:
+`docker-compose.yml` runs three services on an internal network:
 
-- `postgres` — PostgreSQL 16 with a named volume.
-- `api` — the ASP.NET Core image, running EF Core migrations on start, listening on a published port.
+- `postgres` — PostgreSQL 16 with a named volume; published only on loopback for admin use.
+- `migrate` — one-shot schema job that takes a PostgreSQL advisory lock, applies migrations, and exits.
+- `api` — the ASP.NET Core image, non-root and read-only, waiting for the migration job before serving; it never
+  applies schema changes itself and fails to start if migrations are pending.
+
+Both API and migration containers have restart policies, health checks against `/ready`, dropped capabilities, and
+resource limits. PostgreSQL is not reachable from outside the host network.
 
 Configuration via environment variables (`ConnectionStrings__Default`, `Jwt__Secret`, `Jwt__Issuer`,
-`Jwt__Audience`). Clients are pointed at the API base URL through client configuration.
+`Jwt__Audience`, `OpenTelemetry__Endpoint`, `Clips__RetentionDays`, `Clips__MaxPerUser`). Secrets have no defaults:
+the stack refuses to start without them, and the API refuses known example values. Clients are pointed at the API
+base URL through `OMNIA_API_BASE_URL`, which must be HTTPS unless it is a loopback address.
+
+Operational runbooks live in `deploy/`: TLS reverse proxy with query-string redaction (`nginx.conf`), backup and
+restore scripts with RPO/RTO guidance (`backup.sh`, `restore.sh`), and Prometheus alerts plus a Grafana dashboard
+(`observability/`).
 
 ### Deployment models
 
