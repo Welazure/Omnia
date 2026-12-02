@@ -4,5 +4,7 @@ namespace Omnia.Api.Auth;
 
 public interface IJwtTokenService
 {
-    string CreateToken(User user);
+    string CreateAccessToken(User user, Guid sessionId);
+
+    string CreateHubToken(Guid userId, string email, int tokenVersion, Guid sessionId);
 }
