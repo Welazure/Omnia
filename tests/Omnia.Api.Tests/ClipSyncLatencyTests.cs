@@ -21,11 +21,12 @@ public class ClipSyncLatencyTests(PostgresContainerFixture fixture)
         using var factory = ApiFactory.Create(connectionString);
         using var client = factory.CreateClient();
         var auth = await ApiTestAuth.RegisterAndAuthorizeAsync(client, "latency@example.com");
+        var hubToken = await ApiTestAuth.GetHubTokenAsync(client);
 
         var received = new TaskCompletionSource<ClipDto>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await using var sender = BuildConnection(factory, auth.Token);
-        await using var receiver = BuildConnection(factory, auth.Token);
+        await using var sender = BuildConnection(factory, hubToken.Token);
+        await using var receiver = BuildConnection(factory, hubToken.Token);
         receiver.On<ClipDto>(nameof(IClipClient.OnClipCreated), clip => received.TrySetResult(clip));
 
         await sender.StartAsync();
