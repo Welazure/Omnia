@@ -65,6 +65,44 @@ public sealed class FileTokenStoreTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => store.SaveTokenAsync("   ", CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Save_DoesNotWritePlaintextTokenToDisk()
+    {
+        var store = new FileTokenStore(directory);
+        await store.SaveTokenAsync("super-secret-access-token", CancellationToken.None);
+
+        var bytes = await File.ReadAllBytesAsync(Path.Combine(directory, "token.dat"));
+        var text = System.Text.Encoding.UTF8.GetString(bytes);
+
+        Assert.DoesNotContain("super-secret-access-token", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveRefreshToken_ThenNewInstance_ReadsBackRefreshToken()
+    {
+        var store = new FileTokenStore(directory);
+        await store.SaveTokenAsync("access-token", CancellationToken.None);
+        await store.SaveRefreshTokenAsync("refresh-token", CancellationToken.None);
+
+        var reloaded = new FileTokenStore(directory);
+
+        Assert.Equal("access-token", await reloaded.GetTokenAsync(CancellationToken.None));
+        Assert.Equal("refresh-token", await reloaded.GetRefreshTokenAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Clear_RemovesBothTokens()
+    {
+        var store = new FileTokenStore(directory);
+        await store.SaveTokenAsync("access-token", CancellationToken.None);
+        await store.SaveRefreshTokenAsync("refresh-token", CancellationToken.None);
+
+        await store.ClearTokenAsync(CancellationToken.None);
+
+        Assert.Null(await store.GetTokenAsync(CancellationToken.None));
+        Assert.Null(await store.GetRefreshTokenAsync(CancellationToken.None));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(directory))
