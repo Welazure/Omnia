@@ -7,23 +7,27 @@ namespace Omnia.Client.Services;
 
 public sealed class HubConnectionFactory(ApiOptions options) : IHubConnectionFactory
 {
-    public IHubConnectionAdapter Create(string accessToken)
+    public IHubConnectionAdapter Create(Func<CancellationToken, Task<string?>> accessTokenProvider)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
+        ArgumentNullException.ThrowIfNull(accessTokenProvider);
 
         var hubUri = new Uri(options.BaseUri, HubRoutes.Clips.TrimStart('/'));
 
         var connection = new HubConnectionBuilder()
-            .WithUrl(hubUri, connectionOptions => ConfigureOptions(connectionOptions, accessToken))
+            .WithUrl(hubUri, connectionOptions => ConfigureOptions(connectionOptions, accessTokenProvider))
             .WithAutomaticReconnect()
             .Build();
 
         return new HubConnectionAdapter(connection);
     }
 
-    internal void ConfigureOptions(HttpConnectionOptions connectionOptions, string accessToken)
+    internal void ConfigureOptions(
+        HttpConnectionOptions connectionOptions,
+        Func<CancellationToken, Task<string?>> accessTokenProvider)
     {
-        connectionOptions.AccessTokenProvider = () => Task.FromResult<string?>(accessToken);
+        // Called again for every reconnect, so the hub receives a fresh short-lived token instead
+        // of the long-lived access token (which never belongs in a query string).
+        connectionOptions.AccessTokenProvider = () => accessTokenProvider(CancellationToken.None);
 
         if (options.ForceWebSockets)
         {

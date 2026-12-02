@@ -14,7 +14,9 @@ public interface IRealtimeClient : IAsyncDisposable
 
     event EventHandler? Reconnected;
 
-    Task ConnectAsync(string accessToken, CancellationToken cancellationToken = default);
+    event EventHandler? SessionExpired;
+
+    Task ConnectAsync(CancellationToken cancellationToken = default);
 
     Task DisconnectAsync(CancellationToken cancellationToken = default);
 }

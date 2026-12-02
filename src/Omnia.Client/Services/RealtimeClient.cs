@@ -1,9 +1,11 @@
+using System.Net;
+using Omnia.Client.Services;
 using Omnia.Shared.Contracts;
 using Omnia.Shared.Realtime;
 
 namespace Omnia.Client.Services;
 
-public sealed class RealtimeClient(IHubConnectionFactory connectionFactory) : IRealtimeClient
+public sealed class RealtimeClient(IHubConnectionFactory connectionFactory, IApiClient apiClient) : IRealtimeClient
 {
     private readonly List<IDisposable> hubSubscriptions = [];
 
@@ -19,13 +21,13 @@ public sealed class RealtimeClient(IHubConnectionFactory connectionFactory) : IR
 
     public event EventHandler? Reconnected;
 
-    public async Task ConnectAsync(string accessToken, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
+    public event EventHandler? SessionExpired;
 
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
+    {
         await DisposeConnectionAsync();
 
-        connection = connectionFactory.Create(accessToken);
+        connection = connectionFactory.Create(async token => (await apiClient.CreateHubTokenAsync(token))?.Token);
         connection.Closed += HandleClosedAsync;
         connection.Reconnecting += HandleReconnectingAsync;
         connection.Reconnected += HandleReconnectedAsync;
@@ -42,7 +44,17 @@ public sealed class RealtimeClient(IHubConnectionFactory connectionFactory) : IR
         }));
 
         SetStatus(ConnectionStatus.Connecting);
-        await connection.StartAsync(cancellationToken);
+        try
+        {
+            await connection.StartAsync(cancellationToken);
+        }
+        catch (Exception exception) when (IsUnauthorized(exception))
+        {
+            SetStatus(ConnectionStatus.Disconnected);
+            SessionExpired?.Invoke(this, EventArgs.Empty);
+            throw;
+        }
+
         SetStatus(ConnectionStatus.Connected);
     }
 
@@ -57,6 +69,11 @@ public sealed class RealtimeClient(IHubConnectionFactory connectionFactory) : IR
     private Task HandleClosedAsync(Exception? exception)
     {
         SetStatus(ConnectionStatus.Disconnected);
+        if (IsUnauthorized(exception))
+        {
+            SessionExpired?.Invoke(this, EventArgs.Empty);
+        }
+
         return Task.CompletedTask;
     }
 
@@ -102,4 +119,12 @@ public sealed class RealtimeClient(IHubConnectionFactory connectionFactory) : IR
         connection = null;
         await previous.DisposeAsync();
     }
+
+    private static bool IsUnauthorized(Exception? exception) =>
+        exception switch
+        {
+            null => false,
+            HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => true,
+            _ => IsUnauthorized(exception.InnerException)
+        };
 }
