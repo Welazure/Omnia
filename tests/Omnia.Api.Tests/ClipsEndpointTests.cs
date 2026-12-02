@@ -21,7 +21,7 @@ public class ClipsEndpointTests(PostgresContainerFixture fixture)
         var response = await client.GetAsync(ApiRoutes.Clips);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var clips = await response.Content.ReadFromJsonAsync<List<ClipDto>>();
+        var clips = (await response.Content.ReadFromJsonAsync<ClipPage>())!.Clips;
         Assert.NotNull(clips);
         var clip = Assert.Single(clips);
         Assert.Equal("caller-clip", clip.Content);
@@ -39,7 +39,7 @@ public class ClipsEndpointTests(PostgresContainerFixture fixture)
 
         var response = await client.GetAsync(ApiRoutes.Clips);
 
-        var clips = await response.Content.ReadFromJsonAsync<List<ClipDto>>();
+        var clips = (await response.Content.ReadFromJsonAsync<ClipPage>())!.Clips;
         Assert.NotNull(clips);
         Assert.Equal(new[] { "newest", "oldest" }, clips.Select(clip => clip.Content));
     }
@@ -83,7 +83,7 @@ public class ClipsEndpointTests(PostgresContainerFixture fixture)
 
         await CreateClipAsync(client, "persisted");
 
-        var clips = await client.GetFromJsonAsync<List<ClipDto>>(ApiRoutes.Clips);
+        var clips = (await client.GetFromJsonAsync<ClipPage>(ApiRoutes.Clips))!.Clips;
         Assert.NotNull(clips);
         Assert.Contains(clips, clip => clip.Content == "persisted");
     }
@@ -124,7 +124,7 @@ public class ClipsEndpointTests(PostgresContainerFixture fixture)
         var response = await client.DeleteAsync(ApiRoutes.Clip(clip.Id));
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var remaining = await client.GetFromJsonAsync<List<ClipDto>>(ApiRoutes.Clips);
+        var remaining = (await client.GetFromJsonAsync<ClipPage>(ApiRoutes.Clips))!.Clips;
         Assert.NotNull(remaining);
         Assert.DoesNotContain(remaining, candidate => candidate.Id == clip.Id);
     }

@@ -19,7 +19,7 @@ public class ClipServiceTests(PostgresContainerFixture fixture)
         await SeedClipAsync(context, caller, "caller-new", DateTimeOffset.UtcNow);
         await SeedClipAsync(context, other, "other-only", DateTimeOffset.UtcNow);
 
-        var clips = await service.GetClipsAsync(caller, CancellationToken.None);
+        var clips = (await service.GetClipsAsync(caller, 50, null, CancellationToken.None)).Clips;
 
         Assert.Equal(new[] { "caller-new", "caller-old" }, clips.Select(clip => clip.Content));
     }
@@ -146,7 +146,7 @@ public class ClipServiceTests(PostgresContainerFixture fixture)
         var context = TestDatabase.CreateContext(connectionString);
         await context.Database.MigrateAsync();
 
-        return (new ClipService(context, hub ?? new RecordingHubContext()), context);
+        return (new ClipService(context, hub ?? new RecordingHubContext(), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()), context);
     }
 
     private static async Task<Guid> SeedUserAsync(OmniaDbContext context, string email)
