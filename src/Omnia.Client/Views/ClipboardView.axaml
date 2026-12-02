@@ -61,23 +61,33 @@
         </StackPanel>
 
         <ScrollViewer Grid.Row="2">
-            <ItemsControl ItemsSource="{Binding Clips}" Margin="16,0,16,16">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ClipListItem">
-                        <Border Background="#0A0A0A"
-                                CornerRadius="6"
-                                Padding="12"
-                                Margin="0,0,0,8"
-                                PointerPressed="OnItemPointerPressed"
-                                PointerMoved="OnItemPointerMoved"
-                                PointerReleased="OnItemPointerReleased">
-                            <TextBlock Text="{Binding Content}"
-                                       Foreground="#FFFFFF"
-                                       TextWrapping="Wrap" />
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Clips}" Margin="16,0,16,8">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ClipListItem">
+                            <Border Background="#0A0A0A"
+                                    CornerRadius="6"
+                                    Padding="12"
+                                    Margin="0,0,0,8"
+                                    PointerPressed="OnItemPointerPressed"
+                                    PointerMoved="OnItemPointerMoved"
+                                    PointerReleased="OnItemPointerReleased">
+                                <TextBlock Text="{Binding Content}"
+                                           Foreground="#FFFFFF"
+                                           TextWrapping="Wrap" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="Load older clips"
+                        Command="{Binding LoadMoreCommand}"
+                        IsVisible="{Binding HasMore}"
+                        HorizontalAlignment="Center"
+                        Background="Transparent"
+                        Foreground="#9E9E9E"
+                        FontSize="12"
+                        Margin="0,0,0,16" />
+            </StackPanel>
         </ScrollViewer>
 
         <Border Grid.Row="2"

@@ -15,10 +15,12 @@ public static class ServiceCollectionExtensions
     {
         var options = new ApiOptions { BaseUrl = ResolveBaseUrl() };
         configure?.Invoke(options);
+        options.Validate();
 
         services.AddSingleton(options);
         services.AddLogging();
         services.AddSingleton<ITokenStore>(_ => new FileTokenStore());
+        services.AddSingleton<SessionExpiryState>();
         services.AddSingleton<IDeviceIdStore>(_ => new FileDeviceIdStore());
         services.AddSingleton<IAutoSyncSettings>(_ => new FileAutoSyncSettings());
         services.AddHttpClient<IApiClient, ApiClient>(client => client.BaseAddress = options.BaseUri);

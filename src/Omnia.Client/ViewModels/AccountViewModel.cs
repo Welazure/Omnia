@@ -57,6 +57,15 @@ public partial class AccountViewModel : ViewModelBase
     [RelayCommand]
     private async Task SignOutAsync()
     {
+        try
+        {
+            // Revokes the refresh token server-side; local state is cleared even if the call fails.
+            await apiClient.LogoutAsync();
+        }
+        catch (ApiException)
+        {
+        }
+
         await clipSyncService.StopAsync();
         await tokenStore.ClearTokenAsync();
         navigation.ShowLogin();

@@ -8,13 +8,19 @@ public interface IClipSyncService : IAsyncDisposable
 
     ConnectionStatus Status { get; }
 
+    bool HasMore { get; }
+
     event EventHandler? ClipsChanged;
 
     event EventHandler<ConnectionStatus>? StatusChanged;
 
-    Task StartAsync(string accessToken, CancellationToken cancellationToken = default);
+    event EventHandler? SessionExpired;
+
+    Task StartAsync(CancellationToken cancellationToken = default);
 
     Task StopAsync(CancellationToken cancellationToken = default);
 
     Task RefreshAsync(CancellationToken cancellationToken = default);
+
+    Task LoadMoreAsync(CancellationToken cancellationToken = default);
 }

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Omnia.Shared.Contracts;
 
 namespace Omnia.Client.Services;
 
@@ -95,6 +96,15 @@ public sealed class ClipboardSyncCoordinator : IAsyncDisposable
         {
             if (!await settings.GetEnabledAsync())
             {
+                return;
+            }
+
+            if (!ClipLimits.IsWithinLimit(value))
+            {
+                logger.LogWarning(
+                    "Clipboard text is {Bytes} bytes, above the {Limit}-byte clip limit; not uploading.",
+                    ClipLimits.ByteCount(value),
+                    ClipLimits.MaxContentBytes);
                 return;
             }
 

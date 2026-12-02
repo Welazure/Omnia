@@ -8,25 +8,36 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 {
     private readonly IPageFactory pageFactory;
     private readonly ITokenStore tokenStore;
+    private readonly IApiClient apiClient;
     private readonly IClipSyncService clipSyncService;
     private readonly ClipboardSyncCoordinator autoSyncCoordinator;
     private readonly ClipboardCapability clipboardCapability;
+    private readonly SessionExpiryState sessionExpiry;
+    private readonly IUiDispatcher dispatcher;
     private readonly ILogger<ShellViewModel> logger;
 
     public ShellViewModel(
         IPageFactory pageFactory,
         ITokenStore tokenStore,
+        IApiClient apiClient,
         IClipSyncService clipSyncService,
         ClipboardSyncCoordinator autoSyncCoordinator,
         ClipboardCapability clipboardCapability,
+        SessionExpiryState sessionExpiry,
+        IUiDispatcher dispatcher,
         ILogger<ShellViewModel> logger)
     {
         this.pageFactory = pageFactory;
         this.tokenStore = tokenStore;
+        this.apiClient = apiClient;
         this.clipSyncService = clipSyncService;
         this.autoSyncCoordinator = autoSyncCoordinator;
         this.clipboardCapability = clipboardCapability;
+        this.sessionExpiry = sessionExpiry;
+        this.dispatcher = dispatcher;
         this.logger = logger;
+
+        clipSyncService.SessionExpired += HandleSessionExpired;
     }
 
     [ObservableProperty]
@@ -45,6 +56,13 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 
         try
         {
+            var user = await apiClient.GetMeAsync(cancellationToken);
+            if (user is null)
+            {
+                await ExpireSessionAsync(cancellationToken);
+                return;
+            }
+
             await ShowWorkspaceAsync(cancellationToken);
         }
         catch (ApiException exception)
@@ -59,7 +77,7 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
         var token = await tokenStore.GetTokenAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(token))
         {
-            await clipSyncService.StartAsync(token, cancellationToken);
+            await clipSyncService.StartAsync(cancellationToken);
             StartAutoSync();
         }
 
@@ -88,6 +106,26 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
         // Navigation is synchronous; the monitor teardown is best effort and the token/connection
         // gates already block uploads and applies once signed out.
         _ = autoSyncCoordinator.StopAsync();
+    }
+
+    private void HandleSessionExpired(object? sender, EventArgs e) =>
+        dispatcher.Post(() => _ = ExpireSessionAsync(CancellationToken.None));
+
+    private async Task ExpireSessionAsync(CancellationToken cancellationToken)
+    {
+        sessionExpiry.MarkExpired();
+
+        try
+        {
+            await clipSyncService.StopAsync(cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogDebug(exception, "Stopping sync after session expiry failed.");
+        }
+
+        await tokenStore.ClearTokenAsync(cancellationToken);
+        ShowLogin();
     }
 
     private void Navigate(ViewModelBase page)

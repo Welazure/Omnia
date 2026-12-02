@@ -10,11 +10,20 @@ public partial class LoginViewModel : ViewModelBase
     private readonly ITokenStore tokenStore;
     private readonly INavigationService navigation;
 
-    public LoginViewModel(IApiClient apiClient, ITokenStore tokenStore, INavigationService navigation)
+    public LoginViewModel(
+        IApiClient apiClient,
+        ITokenStore tokenStore,
+        INavigationService navigation,
+        SessionExpiryState sessionExpiry)
     {
         this.apiClient = apiClient;
         this.tokenStore = tokenStore;
         this.navigation = navigation;
+
+        if (sessionExpiry.ConsumeExpired())
+        {
+            ErrorMessage = "Session expired. Please sign in again.";
+        }
     }
 
     [ObservableProperty]
@@ -64,11 +73,12 @@ public partial class LoginViewModel : ViewModelBase
             }
 
             await tokenStore.SaveTokenAsync(response.Token, cancellationToken);
+            await tokenStore.SaveRefreshTokenAsync(response.RefreshToken, cancellationToken);
             await navigation.ShowWorkspaceAsync(cancellationToken);
         }
-        catch (ApiException)
+        catch (ApiException exception)
         {
-            ErrorMessage = "Could not reach the server.";
+            ErrorMessage = exception.Message;
         }
         finally
         {

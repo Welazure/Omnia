@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Omnia.Client.Services;
+using Omnia.Shared.Contracts;
 
 namespace Omnia.Client.ViewModels;
 
@@ -67,6 +68,9 @@ public partial class ClipboardViewModel : ViewModelBase
     public partial bool IsAutoSyncEnabled { get; set; } = true;
 
     [ObservableProperty]
+    public partial bool HasMore { get; set; }
+
+    [ObservableProperty]
     public partial string AutoSyncStatusText { get; set; } = "Auto-sync on";
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
@@ -87,6 +91,14 @@ public partial class ClipboardViewModel : ViewModelBase
         ErrorMessage = null;
         var content = Input;
         Input = string.Empty;
+
+        if (!ClipLimits.IsWithinLimit(content))
+        {
+            Input = content;
+            IsBusy = false;
+            ErrorMessage = $"Clips are limited to {ClipLimits.MaxContentBytes} bytes.";
+            return;
+        }
 
         try
         {
@@ -147,6 +159,19 @@ public partial class ClipboardViewModel : ViewModelBase
         catch (ApiException)
         {
             await clipSyncService.RefreshAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadMoreAsync()
+    {
+        try
+        {
+            await clipSyncService.LoadMoreAsync();
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Could not load older clips.";
         }
     }
 
@@ -214,5 +239,7 @@ public partial class ClipboardViewModel : ViewModelBase
         {
             Clips.Add(new ClipListItem(clip));
         }
+
+        HasMore = clipSyncService.HasMore;
     }
 }

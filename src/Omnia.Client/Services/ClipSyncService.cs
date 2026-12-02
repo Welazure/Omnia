@@ -5,6 +5,8 @@ namespace Omnia.Client.Services;
 
 public sealed class ClipSyncService : IClipSyncService
 {
+    private const int PageSize = 50;
+
     private readonly IApiClient apiClient;
     private readonly IRealtimeClient realtimeClient;
     private readonly ILogger<ClipSyncService> logger;
@@ -13,6 +15,8 @@ public sealed class ClipSyncService : IClipSyncService
     // Readers take an immutable snapshot under the same gate, so a subscriber never observes a torn list.
     private readonly object gate = new();
     private readonly List<ClipDto> clips = [];
+
+    private string? nextCursor;
 
     public ClipSyncService(IApiClient apiClient, IRealtimeClient realtimeClient, ILogger<ClipSyncService> logger)
     {
@@ -24,6 +28,8 @@ public sealed class ClipSyncService : IClipSyncService
         realtimeClient.ClipDeleted += HandleClipDeleted;
         realtimeClient.Reconnected += HandleReconnected;
         realtimeClient.StatusChanged += HandleStatusChanged;
+        realtimeClient.SessionExpired += HandleSessionExpired;
+        apiClient.SessionExpired += HandleSessionExpired;
     }
 
     public IReadOnlyList<ClipDto> Clips
@@ -39,13 +45,26 @@ public sealed class ClipSyncService : IClipSyncService
 
     public ConnectionStatus Status { get; private set; } = ConnectionStatus.Disconnected;
 
+    public bool HasMore
+    {
+        get
+        {
+            lock (gate)
+            {
+                return nextCursor is not null;
+            }
+        }
+    }
+
     public event EventHandler? ClipsChanged;
 
     public event EventHandler<ConnectionStatus>? StatusChanged;
 
-    public async Task StartAsync(string accessToken, CancellationToken cancellationToken = default)
+    public event EventHandler? SessionExpired;
+
+    public async Task StartAsync(CancellationToken cancellationToken = default)
     {
-        await realtimeClient.ConnectAsync(accessToken, cancellationToken);
+        await realtimeClient.ConnectAsync(cancellationToken);
         await RefreshAsync(cancellationToken);
     }
 
@@ -53,12 +72,38 @@ public sealed class ClipSyncService : IClipSyncService
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        var refreshed = await apiClient.GetClipsAsync(cancellationToken);
+        var page = await apiClient.GetClipsPageAsync(PageSize, before: null, cancellationToken);
 
         lock (gate)
         {
             clips.Clear();
-            clips.AddRange(refreshed);
+            clips.AddRange(page.Clips);
+            nextCursor = page.NextCursor;
+        }
+
+        ClipsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task LoadMoreAsync(CancellationToken cancellationToken = default)
+    {
+        string? cursor;
+        lock (gate)
+        {
+            cursor = nextCursor;
+        }
+
+        if (cursor is null)
+        {
+            return;
+        }
+
+        var page = await apiClient.GetClipsPageAsync(PageSize, cursor, cancellationToken);
+
+        lock (gate)
+        {
+            var existing = clips.Select(clip => clip.Id).ToHashSet();
+            clips.AddRange(page.Clips.Where(clip => existing.Add(clip.Id)));
+            nextCursor = page.NextCursor;
         }
 
         ClipsChanged?.Invoke(this, EventArgs.Empty);
@@ -70,6 +115,8 @@ public sealed class ClipSyncService : IClipSyncService
         realtimeClient.ClipDeleted -= HandleClipDeleted;
         realtimeClient.Reconnected -= HandleReconnected;
         realtimeClient.StatusChanged -= HandleStatusChanged;
+        realtimeClient.SessionExpired -= HandleSessionExpired;
+        apiClient.SessionExpired -= HandleSessionExpired;
 
         await realtimeClient.DisposeAsync();
     }
@@ -113,4 +160,6 @@ public sealed class ClipSyncService : IClipSyncService
         Status = status;
         StatusChanged?.Invoke(this, status);
     }
+
+    private void HandleSessionExpired(object? sender, EventArgs e) => SessionExpired?.Invoke(this, EventArgs.Empty);
 }
