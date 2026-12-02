@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Omnia.Shared.Contracts;
 
 namespace Omnia.Api.Realtime;
 
@@ -8,7 +9,7 @@ public static class RealtimeServiceCollectionExtensions
 
     public static IServiceCollection AddOmniaRealtime(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddSignalR();
+        services.AddSignalR(options => options.MaximumReceiveMessageSize = ClipLimits.MaxSignalRMessageBytes);
         services.AddCors(options => options.AddPolicy(ClientCorsPolicy, policy => policy
             .WithOrigins(ResolveAllowedOrigins(configuration))
             .AllowAnyHeader()

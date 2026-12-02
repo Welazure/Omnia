@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Omnia.Api.Auth;
 using Omnia.Api.Services;
 using Omnia.Shared.Contracts;
@@ -9,18 +11,38 @@ namespace Omnia.Api.Controllers;
 [ApiController]
 [Route("clips")]
 [Authorize]
+[EnableRateLimiting("api")]
 public sealed class ClipsController(IClipService clipService) : ControllerBase
 {
+    private const int DefaultPageSize = 50;
+    private const int MaxPageSize = 200;
+
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<ClipDto>>> GetClips(CancellationToken cancellationToken)
+    public async Task<ActionResult<ClipPage>> GetClips(
+        [FromQuery] int? limit,
+        [FromQuery] long? before,
+        CancellationToken cancellationToken)
     {
         if (User.GetUserId() is not { } userId)
         {
             return Unauthorized();
         }
 
-        var clips = await clipService.GetClipsAsync(userId, cancellationToken);
-        return Ok(clips);
+        var pageSize = limit ?? DefaultPageSize;
+        if (pageSize is < 1 or > MaxPageSize)
+        {
+            ModelState.AddModelError("limit", $"limit must be between 1 and {MaxPageSize}.");
+            return ValidationProblem(ModelState);
+        }
+
+        if (before is <= 0)
+        {
+            ModelState.AddModelError("before", "before must be a positive cursor returned by a previous page.");
+            return ValidationProblem(ModelState);
+        }
+
+        var page = await clipService.GetClipsAsync(userId, pageSize, before, cancellationToken);
+        return Ok(page);
     }
 
     [HttpPost]
@@ -36,8 +58,29 @@ public sealed class ClipsController(IClipService clipService) : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        var clip = await clipService.CreateAsync(userId, request, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, clip);
+        if (!ClipLimits.IsWithinLimit(request.Content))
+        {
+            return PayloadTooLarge($"Clips are limited to {ClipLimits.MaxContentBytes} bytes.");
+        }
+
+        // The .NET SignalR client caps inbound frames at 32 KB. Refuse anything whose serialized
+        // broadcast could exceed that, before it is persisted and breaks every receiver.
+        var frameSize = JsonSerializer.SerializeToUtf8Bytes(
+            new ClipDto(Guid.Empty, request.Content, request.DeviceId, DateTimeOffset.UtcNow)).Length;
+        if (frameSize > ClipLimits.MaxBroadcastBytes)
+        {
+            return PayloadTooLarge("Clip is too large to broadcast after escaping.");
+        }
+
+        try
+        {
+            var clip = await clipService.CreateAsync(userId, request, cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, clip);
+        }
+        catch (QuotaExceededException exception)
+        {
+            return PayloadTooLarge(exception.Message);
+        }
     }
 
     [HttpDelete("{id:guid}")]
@@ -69,4 +112,11 @@ public sealed class ClipsController(IClipService clipService) : ControllerBase
 
         return ModelState.IsValid;
     }
+
+    private ObjectResult PayloadTooLarge(string title) =>
+        StatusCode(StatusCodes.Status413PayloadTooLarge, new ProblemDetails
+        {
+            Title = title,
+            Status = StatusCodes.Status413PayloadTooLarge
+        });
 }

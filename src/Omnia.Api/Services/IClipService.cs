@@ -4,7 +4,7 @@ namespace Omnia.Api.Services;
 
 public interface IClipService
 {
-    Task<IReadOnlyList<ClipDto>> GetClipsAsync(Guid userId, CancellationToken cancellationToken);
+    Task<ClipPage> GetClipsAsync(Guid userId, int limit, long? before, CancellationToken cancellationToken);
 
     Task<ClipDto> CreateAsync(Guid userId, CreateClipRequest request, CancellationToken cancellationToken);
 
