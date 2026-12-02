@@ -8,12 +8,12 @@ public sealed class FakeHubConnectionFactory : IHubConnectionFactory
 
     public int CreateCalls { get; private set; }
 
-    public string? LastAccessToken { get; private set; }
+    public Func<CancellationToken, Task<string?>>? AccessTokenProvider { get; private set; }
 
-    public IHubConnectionAdapter Create(string accessToken)
+    public IHubConnectionAdapter Create(Func<CancellationToken, Task<string?>> accessTokenProvider)
     {
         CreateCalls++;
-        LastAccessToken = accessToken;
+        AccessTokenProvider = accessTokenProvider;
         return Adapter;
     }
 }

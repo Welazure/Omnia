@@ -12,7 +12,7 @@ public sealed class HubConnectionFactoryTests
         var factory = new HubConnectionFactory(new ApiOptions { ForceWebSockets = true });
         var connectionOptions = new HttpConnectionOptions();
 
-        factory.ConfigureOptions(connectionOptions, "access-token");
+        factory.ConfigureOptions(connectionOptions, _ => Task.FromResult<string?>("access-token"));
 
         Assert.Equal(HttpTransportType.WebSockets, connectionOptions.Transports);
         Assert.True(connectionOptions.SkipNegotiation);
@@ -25,7 +25,7 @@ public sealed class HubConnectionFactoryTests
         var connectionOptions = new HttpConnectionOptions();
         var defaultTransports = connectionOptions.Transports;
 
-        factory.ConfigureOptions(connectionOptions, "access-token");
+        factory.ConfigureOptions(connectionOptions, _ => Task.FromResult<string?>("access-token"));
 
         Assert.Equal(defaultTransports, connectionOptions.Transports);
         Assert.NotEqual(HttpTransportType.WebSockets, connectionOptions.Transports);
@@ -33,16 +33,22 @@ public sealed class HubConnectionFactoryTests
     }
 
     [Fact]
-    public async Task ConfigureOptions_AlwaysSetsAccessTokenProvider()
+    public async Task ConfigureOptions_AccessTokenProvider_DelegatesToSuppliedProvider()
     {
         var factory = new HubConnectionFactory(new ApiOptions());
         var connectionOptions = new HttpConnectionOptions();
+        var calls = 0;
 
-        factory.ConfigureOptions(connectionOptions, "access-token");
+        factory.ConfigureOptions(connectionOptions, _ =>
+        {
+            calls++;
+            return Task.FromResult<string?>("hub-token");
+        });
 
         var provider = connectionOptions.AccessTokenProvider;
         Assert.NotNull(provider);
-        Assert.Equal("access-token", await provider!.Invoke());
+        Assert.Equal("hub-token", await provider!.Invoke());
+        Assert.Equal(1, calls);
     }
 
     [Fact]
@@ -51,7 +57,7 @@ public sealed class HubConnectionFactoryTests
         var options = new ApiOptions { BaseUrl = "http://localhost:8080", ForceWebSockets = true };
         var factory = new HubConnectionFactory(options);
 
-        var adapter = factory.Create("access-token");
+        var adapter = factory.Create(_ => Task.FromResult<string?>("hub-token"));
 
         Assert.NotNull(adapter);
     }

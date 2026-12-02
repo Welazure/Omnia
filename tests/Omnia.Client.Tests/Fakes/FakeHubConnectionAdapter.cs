@@ -18,8 +18,15 @@ public sealed class FakeHubConnectionAdapter : IHubConnectionAdapter
 
     public IReadOnlyCollection<string> HandlerNames => handlers.Keys;
 
+    public Exception? ThrowOnStart { get; set; }
+
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
+        if (ThrowOnStart is not null)
+        {
+            return Task.FromException(ThrowOnStart);
+        }
+
         Started = true;
         return Task.CompletedTask;
     }

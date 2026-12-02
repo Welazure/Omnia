@@ -15,16 +15,15 @@ public sealed class FakeRealtimeClient : IRealtimeClient
 
     public event EventHandler? Reconnected;
 
+    public event EventHandler? SessionExpired;
+
     public int ConnectCalls { get; private set; }
 
     public int DisconnectCalls { get; private set; }
 
-    public string? LastAccessToken { get; private set; }
-
-    public Task ConnectAsync(string accessToken, CancellationToken cancellationToken = default)
+    public Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         ConnectCalls++;
-        LastAccessToken = accessToken;
         SetStatus(ConnectionStatus.Connected);
         return Task.CompletedTask;
     }
@@ -43,6 +42,8 @@ public sealed class FakeRealtimeClient : IRealtimeClient
     public void RaiseClipDeleted(Guid id) => ClipDeleted?.Invoke(this, id);
 
     public void RaiseReconnected() => Reconnected?.Invoke(this, EventArgs.Empty);
+
+    public void RaiseSessionExpired() => SessionExpired?.Invoke(this, EventArgs.Empty);
 
     public void RaiseStatus(ConnectionStatus newStatus) => SetStatus(newStatus);
 

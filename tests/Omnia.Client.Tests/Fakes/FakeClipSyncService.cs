@@ -19,22 +19,25 @@ public sealed class FakeClipSyncService : IClipSyncService
         }
     }
 
+    public bool HasMore { get; set; }
+
     public event EventHandler? ClipsChanged;
 
     public event EventHandler<ConnectionStatus>? StatusChanged;
+
+    public event EventHandler? SessionExpired;
 
     public int StartCalls { get; private set; }
 
     public int StopCalls { get; private set; }
 
-    public string? LastAccessToken { get; private set; }
+    public int LoadMoreCalls { get; private set; }
 
     public Exception? ThrowOnStart { get; set; }
 
-    public Task StartAsync(string accessToken, CancellationToken cancellationToken = default)
+    public Task StartAsync(CancellationToken cancellationToken = default)
     {
         StartCalls++;
-        LastAccessToken = accessToken;
 
         if (ThrowOnStart is not null)
         {
@@ -57,7 +60,16 @@ public sealed class FakeClipSyncService : IClipSyncService
         return Task.CompletedTask;
     }
 
+    public Task LoadMoreAsync(CancellationToken cancellationToken = default)
+    {
+        LoadMoreCalls++;
+        ClipsChanged?.Invoke(this, EventArgs.Empty);
+        return Task.CompletedTask;
+    }
+
     public void RaiseClipsChanged() => ClipsChanged?.Invoke(this, EventArgs.Empty);
+
+    public void RaiseSessionExpired() => SessionExpired?.Invoke(this, EventArgs.Empty);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
