@@ -8,5 +8,46 @@ public sealed class ApiOptions
 
     public bool ForceWebSockets { get; set; }
 
-    public Uri BaseUri => new(BaseUrl.TrimEnd('/') + "/");
+    public Uri BaseUri
+    {
+        get
+        {
+            Validate();
+            return new Uri(BaseUrl.TrimEnd('/') + "/");
+        }
+    }
+
+    /// <summary>
+    /// Fails fast on a base URL that would send bearer tokens in cleartext. Loopback is exempt so
+    /// local development stays frictionless; every other host must use HTTPS.
+    /// </summary>
+    public void Validate()
+    {
+        if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri))
+        {
+            throw new InvalidOperationException(
+                $"OMNIA_API_BASE_URL ('{BaseUrl}') is not an absolute URL.");
+        }
+
+        if (uri.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidOperationException(
+                $"OMNIA_API_BASE_URL ('{BaseUrl}') must use http or https.");
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo) ||
+            !string.IsNullOrEmpty(uri.Query) ||
+            !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw new InvalidOperationException(
+                $"OMNIA_API_BASE_URL ('{BaseUrl}') must not contain credentials, a query, or a fragment.");
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
+        {
+            throw new InvalidOperationException(
+                $"OMNIA_API_BASE_URL ('{BaseUrl}') is plaintext HTTP to a remote host. " +
+                "Use HTTPS (or a loopback address for local development) so credentials and clips are not sent in the clear.");
+        }
+    }
 }
