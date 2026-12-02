@@ -34,6 +34,17 @@ internal static class TestDatabase
         return tables;
     }
 
+    public static async Task<string?> QueryIndexDefinitionAsync(string connectionString, string indexName)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = @name";
+        command.Parameters.AddWithValue("name", indexName);
+        return (string?)await command.ExecuteScalarAsync();
+    }
+
     public static async Task<Dictionary<(string Table, string Column), string>> QueryColumnTypesAsync(
         string connectionString)
     {
@@ -43,7 +54,7 @@ internal static class TestDatabase
         await using var command = connection.CreateCommand();
         command.CommandText =
             "SELECT table_name, column_name, data_type FROM information_schema.columns " +
-            "WHERE table_schema = 'public' AND table_name IN ('Users', 'Clips')";
+            "WHERE table_schema = 'public' AND table_name IN ('Users', 'Clips', 'RefreshTokens')";
 
         var columns = new Dictionary<(string, string), string>();
         await using var reader = await command.ExecuteReaderAsync();
