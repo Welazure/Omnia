@@ -8,8 +8,8 @@ automatically in both directions.
 
 | Check | Result |
 |---|---|
-| `dotnet test tests/Omnia.Client.Tests` | **138 passed, 0 failed** |
-| `dotnet test tests/Omnia.Api.Tests` | **62 passed, 0 failed** |
+| `dotnet test tests/Omnia.Client.Tests` | **162 passed, 0 failed** |
+| `dotnet test tests/Omnia.Api.Tests` | **103 passed, 0 failed** |
 | Backend running | `GET /health` → **200 OK**, `postgres` + `api` healthy |
 | Desktop client | launches, connects to the API |
 
@@ -129,8 +129,8 @@ Only files that assert business rules are listed; all pass.
 
 ```bash
 # 1. tests
-dotnet test tests/Omnia.Client.Tests     # 138 passed
-dotnet test tests/Omnia.Api.Tests        # 62 passed (Docker must be running)
+dotnet test tests/Omnia.Client.Tests     # 162 passed
+dotnet test tests/Omnia.Api.Tests        # 103 passed (Docker must be running)
 
 # 2. runnable app
 docker compose up --build                # API + PostgreSQL
