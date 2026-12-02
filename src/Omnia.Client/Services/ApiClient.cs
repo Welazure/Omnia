@@ -7,8 +7,15 @@ using Omnia.Shared.Http;
 
 namespace Omnia.Client.Services;
 
-public sealed class ApiClient(HttpClient httpClient, ITokenStore tokenStore, IDeviceIdStore deviceIdStore) : IApiClient
+public sealed class ApiClient(
+    HttpClient httpClient,
+    ITokenStore tokenStore,
+    IDeviceIdStore deviceIdStore) : IApiClient
 {
+    private readonly SemaphoreSlim refreshGate = new(1, 1);
+
+    public event EventHandler? SessionExpired;
+
     public Task<AuthResponse?> RegisterAsync(string email, string password, CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () =>
         {
@@ -39,6 +46,11 @@ public sealed class ApiClient(HttpClient httpClient, ITokenStore tokenStore, IDe
                 return null;
             }
 
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                throw new ApiException("Too many sign-in attempts. Try again in a few minutes.");
+            }
+
             EnsureSuccess(response);
             return await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken);
         }, cancellationToken);
@@ -46,8 +58,7 @@ public sealed class ApiClient(HttpClient httpClient, ITokenStore tokenStore, IDe
     public Task<UserDto?> GetMeAsync(CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () =>
         {
-            using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, ApiRoutes.Me, cancellationToken);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
+            using var response = await SendAuthorizedAsync(HttpMethod.Get, ApiRoutes.Me, null, cancellationToken);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 return null;
@@ -57,25 +68,37 @@ public sealed class ApiClient(HttpClient httpClient, ITokenStore tokenStore, IDe
             return await response.Content.ReadFromJsonAsync<UserDto>(cancellationToken);
         }, cancellationToken);
 
-    public Task<IReadOnlyList<ClipDto>> GetClipsAsync(CancellationToken cancellationToken = default) =>
-        ExecuteAsync<IReadOnlyList<ClipDto>>(async () =>
+    public Task<ClipPage> GetClipsPageAsync(int limit, string? before, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(async () =>
         {
-            using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, ApiRoutes.Clips, cancellationToken);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            EnsureSuccess(response);
+            using var response = await SendAuthorizedAsync(
+                HttpMethod.Get,
+                ApiRoutes.ClipsPage(limit, before),
+                null,
+                cancellationToken);
 
-            return await response.Content.ReadFromJsonAsync<List<ClipDto>>(cancellationToken) ?? [];
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                return new ClipPage([], null);
+            }
+
+            EnsureSuccess(response);
+            return await response.Content.ReadFromJsonAsync<ClipPage>(cancellationToken)
+                ?? new ClipPage([], null);
         }, cancellationToken);
 
     public Task<ClipDto?> CreateClipAsync(string content, CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () =>
         {
             var deviceId = await deviceIdStore.GetDeviceIdAsync(cancellationToken);
-            using var request = await CreateAuthorizedRequestAsync(HttpMethod.Post, ApiRoutes.Clips, cancellationToken);
-            request.Content = JsonContent.Create(new CreateClipRequest(content, deviceId));
+            using var response = await SendAuthorizedAsync(
+                HttpMethod.Post,
+                ApiRoutes.Clips,
+                () => JsonContent.Create(new CreateClipRequest(content, deviceId)),
+                cancellationToken);
 
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or
+                HttpStatusCode.RequestEntityTooLarge)
             {
                 return null;
             }
@@ -87,9 +110,13 @@ public sealed class ApiClient(HttpClient httpClient, ITokenStore tokenStore, IDe
     public Task<bool> DeleteClipAsync(Guid id, CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () =>
         {
-            using var request = await CreateAuthorizedRequestAsync(HttpMethod.Delete, ApiRoutes.Clip(id), cancellationToken);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            if (response.StatusCode == HttpStatusCode.NotFound)
+            using var response = await SendAuthorizedAsync(
+                HttpMethod.Delete,
+                ApiRoutes.Clip(id),
+                null,
+                cancellationToken);
+
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
             {
                 return false;
             }
@@ -98,12 +125,73 @@ public sealed class ApiClient(HttpClient httpClient, ITokenStore tokenStore, IDe
             return true;
         }, cancellationToken);
 
-    private async Task<HttpRequestMessage> CreateAuthorizedRequestAsync(
+    public Task<HubTokenResponse?> CreateHubTokenAsync(CancellationToken cancellationToken = default) =>
+        ExecuteAsync(async () =>
+        {
+            using var response = await SendAuthorizedAsync(
+                HttpMethod.Get,
+                ApiRoutes.HubToken,
+                null,
+                cancellationToken);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                return null;
+            }
+
+            EnsureSuccess(response);
+            return await response.Content.ReadFromJsonAsync<HubTokenResponse>(cancellationToken);
+        }, cancellationToken);
+
+    public async Task LogoutAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var refreshToken = await tokenStore.GetRefreshTokenAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(refreshToken))
+            {
+                using var response = await httpClient.PostAsJsonAsync(
+                    ApiRoutes.Logout,
+                    new LogoutRequest(refreshToken),
+                    cancellationToken);
+            }
+        }
+        finally
+        {
+            await tokenStore.ClearTokenAsync(cancellationToken);
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendAuthorizedAsync(
         HttpMethod method,
         string route,
+        Func<HttpContent?>? contentFactory,
         CancellationToken cancellationToken)
     {
-        var request = new HttpRequestMessage(method, route);
+        var response = await SendOnceAsync(method, route, contentFactory, cancellationToken);
+        if (response.StatusCode != HttpStatusCode.Unauthorized)
+        {
+            return response;
+        }
+
+        response.Dispose();
+
+        if (!await TryRefreshAsync(cancellationToken))
+        {
+            SessionExpired?.Invoke(this, EventArgs.Empty);
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+
+        return await SendOnceAsync(method, route, contentFactory, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendOnceAsync(
+        HttpMethod method,
+        string route,
+        Func<HttpContent?>? contentFactory,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, route);
 
         var token = await tokenStore.GetTokenAsync(cancellationToken);
         if (!string.IsNullOrEmpty(token))
@@ -111,7 +199,55 @@ public sealed class ApiClient(HttpClient httpClient, ITokenStore tokenStore, IDe
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
-        return request;
+        request.Content = contentFactory?.Invoke();
+        return await httpClient.SendAsync(request, cancellationToken);
+    }
+
+    private async Task<bool> TryRefreshAsync(CancellationToken cancellationToken)
+    {
+        await refreshGate.WaitAsync(cancellationToken);
+        try
+        {
+            var refreshToken = await tokenStore.GetRefreshTokenAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(refreshToken))
+            {
+                return false;
+            }
+
+            var deviceId = await deviceIdStore.GetDeviceIdAsync(cancellationToken);
+            using var response = await httpClient.PostAsJsonAsync(
+                ApiRoutes.Refresh,
+                new RefreshRequest(refreshToken, deviceId),
+                cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await tokenStore.ClearTokenAsync(cancellationToken);
+                return false;
+            }
+
+            var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken);
+            if (auth is null)
+            {
+                return false;
+            }
+
+            await tokenStore.SaveTokenAsync(auth.Token, cancellationToken);
+            await tokenStore.SaveRefreshTokenAsync(auth.RefreshToken, cancellationToken);
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        finally
+        {
+            refreshGate.Release();
+        }
     }
 
     private static async Task<T> ExecuteAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)
