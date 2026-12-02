@@ -1,0 +1,26 @@
+# Version control and local state
+.git
+.gitignore
+.idea
+.vs
+.vscode
+.claude
+.code-foundations
+
+# Secrets: never upload these to a builder, local or remote
+.env
+.env.*
+!.env.example
+
+# Build output from the host (stale restore assets break container builds)
+**/bin
+**/obj
+**/TestResults
+**/coverage*
+
+# Not needed to build the API image
+tests
+docs
+*.md
+docker-compose*.yml
+.github
