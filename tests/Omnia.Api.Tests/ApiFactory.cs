@@ -10,7 +10,10 @@ internal static class ApiFactory
     public const string JwtIssuer = "omnia-tests";
     public const string JwtAudience = "omnia-tests-clients";
 
-    public static WebApplicationFactory<Program> Create(string connectionString, ILoggerProvider? loggerProvider = null)
+    public static WebApplicationFactory<Program> Create(
+        string connectionString,
+        ILoggerProvider? loggerProvider = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -18,6 +21,14 @@ internal static class ApiFactory
             builder.UseSetting("Jwt:Secret", JwtSecret);
             builder.UseSetting("Jwt:Issuer", JwtIssuer);
             builder.UseSetting("Jwt:Audience", JwtAudience);
+
+            if (settings is not null)
+            {
+                foreach (var (key, value) in settings)
+                {
+                    builder.UseSetting(key, value);
+                }
+            }
 
             if (loggerProvider is not null)
             {
