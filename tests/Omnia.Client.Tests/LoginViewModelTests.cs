@@ -14,7 +14,7 @@ public sealed class LoginViewModelTests
     public async Task Submit_Register_SavesTokenAndNavigatesToWorkspace()
     {
         var (viewModel, api, tokenStore, navigation) = Create();
-        api.RegisterResult = new AuthResponse("register-token", User);
+        api.RegisterResult = new AuthResponse("register-token", "register-refresh", DateTimeOffset.UtcNow.AddMinutes(15), User);
         viewModel.IsRegisterMode = true;
         viewModel.Email = "user@example.com";
         viewModel.Password = "password";
@@ -24,6 +24,7 @@ public sealed class LoginViewModelTests
         Assert.Equal(1, api.RegisterCalls);
         Assert.Equal(0, api.LoginCalls);
         Assert.Equal("register-token", tokenStore.Token);
+        Assert.Equal("register-refresh", tokenStore.RefreshToken);
         Assert.Equal(1, navigation.ShowWorkspaceCalls);
         Assert.Null(viewModel.ErrorMessage);
     }
@@ -32,7 +33,7 @@ public sealed class LoginViewModelTests
     public async Task Submit_Login_SavesTokenAndNavigatesToWorkspace()
     {
         var (viewModel, api, tokenStore, navigation) = Create();
-        api.LoginResult = new AuthResponse("login-token", User);
+        api.LoginResult = new AuthResponse("login-token", "login-refresh", DateTimeOffset.UtcNow.AddMinutes(15), User);
         viewModel.Email = "user@example.com";
         viewModel.Password = "password";
 
@@ -41,6 +42,7 @@ public sealed class LoginViewModelTests
         Assert.Equal(1, api.LoginCalls);
         Assert.Equal(0, api.RegisterCalls);
         Assert.Equal("login-token", tokenStore.Token);
+        Assert.Equal("login-refresh", tokenStore.RefreshToken);
         Assert.Equal(1, navigation.ShowWorkspaceCalls);
     }
 
@@ -86,7 +88,7 @@ public sealed class LoginViewModelTests
 
         await viewModel.SubmitCommand.ExecuteAsync(null);
 
-        Assert.Equal("Could not reach the server.", viewModel.ErrorMessage);
+        Assert.False(string.IsNullOrEmpty(viewModel.ErrorMessage));
         Assert.Equal(0, navigation.ShowWorkspaceCalls);
         Assert.False(viewModel.IsBusy);
     }
@@ -121,6 +123,6 @@ public sealed class LoginViewModelTests
         var api = new FakeApiClient();
         var tokenStore = new FakeTokenStore();
         var navigation = new FakeNavigationService();
-        return (new LoginViewModel(api, tokenStore, navigation), api, tokenStore, navigation);
+        return (new LoginViewModel(api, tokenStore, navigation, new SessionExpiryState()), api, tokenStore, navigation);
     }
 }

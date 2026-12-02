@@ -14,10 +14,10 @@ public sealed class ClipSyncServiceTests
         var realtime = new FakeRealtimeClient();
         var service = Create(api, realtime);
 
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
 
         Assert.Equal(1, realtime.ConnectCalls);
-        Assert.Equal("access-token", realtime.LastAccessToken);
+        
         Assert.Equal(1, api.GetClipsCalls);
         Assert.Single(service.Clips);
         Assert.Equal(ConnectionStatus.Connected, service.Status);
@@ -40,7 +40,7 @@ public sealed class ClipSyncServiceTests
         var api = new FakeApiClient { ClipsResult = [Clip("stale")] };
         var realtime = new FakeRealtimeClient();
         var service = Create(api, realtime);
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
 
         api.ClipsResult = [Clip("fresh-a"), Clip("fresh-b")];
         realtime.RaiseReconnected();
@@ -57,7 +57,7 @@ public sealed class ClipSyncServiceTests
         var api = new FakeApiClient { ClipsResult = [Clip("old")] };
         var realtime = new FakeRealtimeClient();
         var service = Create(api, realtime);
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
 
         realtime.RaiseClipCreated(Clip("new"));
 
@@ -74,7 +74,7 @@ public sealed class ClipSyncServiceTests
         var api = new FakeApiClient { ClipsResult = [first, second] };
         var realtime = new FakeRealtimeClient();
         var service = Create(api, realtime);
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
 
         realtime.RaiseClipDeleted(first.Id);
 
@@ -87,7 +87,7 @@ public sealed class ClipSyncServiceTests
     {
         var realtime = new FakeRealtimeClient();
         var service = Create(new FakeApiClient(), realtime);
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
 
         realtime.RaiseStatus(ConnectionStatus.Reconnecting);
 
@@ -99,7 +99,7 @@ public sealed class ClipSyncServiceTests
     {
         var realtime = new FakeRealtimeClient();
         var service = Create(new FakeApiClient(), realtime);
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
         var changes = 0;
         service.ClipsChanged += (_, _) => changes++;
 
@@ -114,7 +114,7 @@ public sealed class ClipSyncServiceTests
         var api = new FakeApiClient { ClipsResult = [Clip("one")] };
         var realtime = new FakeRealtimeClient();
         var service = Create(api, realtime);
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
 
         var snapshot = service.Clips;
         realtime.RaiseClipCreated(Clip("two"));
@@ -129,7 +129,7 @@ public sealed class ClipSyncServiceTests
         var api = new FakeApiClient { ClipsResult = [Clip("seed")] };
         var realtime = new FakeRealtimeClient();
         var service = Create(api, realtime);
-        await service.StartAsync("access-token", CancellationToken.None);
+        await service.StartAsync(CancellationToken.None);
 
         api.ClipsResult = Enumerable.Range(0, 500).Select(index => Clip($"refreshed-{index}")).ToList();
 
@@ -162,6 +162,56 @@ public sealed class ClipSyncServiceTests
         await Task.WhenAll(refresher, creator, reader);
 
         Assert.NotEmpty(service.Clips);
+    }
+
+    [Fact]
+    public async Task LoadMoreAsync_AppendsNextPageAndClearsCursor()
+    {
+        var first = Clip("first");
+        var second = Clip("second");
+        var api = new FakeApiClient { ClipsResult = [first], NextCursor = "10" };
+        var service = Create(api, new FakeRealtimeClient());
+        await service.StartAsync(CancellationToken.None);
+
+        Assert.True(service.HasMore);
+
+        api.ClipsPageFactory = (_, before) =>
+        {
+            Assert.Equal("10", before);
+            return new ClipPage([second], null);
+        };
+        await service.LoadMoreAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { first.Id, second.Id }, service.Clips.Select(clip => clip.Id));
+        Assert.False(service.HasMore);
+    }
+
+    [Fact]
+    public async Task SessionExpired_IsForwardedFromRestClient()
+    {
+        var api = new FakeApiClient();
+        var service = Create(api, new FakeRealtimeClient());
+        await service.StartAsync(CancellationToken.None);
+        var expired = false;
+        service.SessionExpired += (_, _) => expired = true;
+
+        api.RaiseSessionExpired();
+
+        Assert.True(expired);
+    }
+
+    [Fact]
+    public async Task SessionExpired_IsForwardedFromRealtimeClient()
+    {
+        var realtime = new FakeRealtimeClient();
+        var service = Create(new FakeApiClient(), realtime);
+        await service.StartAsync(CancellationToken.None);
+        var expired = false;
+        service.SessionExpired += (_, _) => expired = true;
+
+        realtime.RaiseSessionExpired();
+
+        Assert.True(expired);
     }
 
     private static ClipSyncService Create(FakeApiClient api, FakeRealtimeClient realtime) =>

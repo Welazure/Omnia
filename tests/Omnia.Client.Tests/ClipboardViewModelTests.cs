@@ -48,6 +48,20 @@ public sealed class ClipboardViewModelTests
     }
 
     [Fact]
+    public async Task Submit_OversizedInput_RejectsWithoutUploadAndKeepsInput()
+    {
+        var (viewModel, api, _, _, _) = Create();
+        viewModel.Input = new string('a', ClipLimits.MaxContentBytes + 1);
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, api.CreateCalls);
+        Assert.Equal(ClipLimits.MaxContentBytes + 1, viewModel.Input.Length);
+        Assert.NotNull(viewModel.ErrorMessage);
+        Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
     public void Constructor_LoadsExistingClips()
     {
         var (viewModel, _, _, _, _) = Create(clips: [Clip("a"), Clip("b")]);

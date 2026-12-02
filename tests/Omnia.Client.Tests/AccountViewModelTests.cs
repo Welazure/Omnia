@@ -36,7 +36,7 @@ public sealed class AccountViewModelTests
     [Fact]
     public async Task SignOut_ClearsTokenStopsSyncAndNavigatesToLogin()
     {
-        var (viewModel, _, tokenStore, clipSync, navigation) = Create();
+        var (viewModel, api, tokenStore, clipSync, navigation) = Create();
         tokenStore.Token = "stored-token";
 
         await viewModel.SignOutCommand.ExecuteAsync(null);
@@ -44,6 +44,7 @@ public sealed class AccountViewModelTests
         Assert.Null(tokenStore.Token);
         Assert.Equal(1, clipSync.StopCalls);
         Assert.Equal(1, navigation.ShowLoginCalls);
+        Assert.Equal(1, api.LogoutCalls);
     }
 
     private static (AccountViewModel ViewModel, FakeApiClient Api, FakeTokenStore TokenStore, FakeClipSyncService ClipSync, FakeNavigationService Navigation) Create()

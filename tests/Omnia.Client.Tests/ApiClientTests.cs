@@ -16,7 +16,7 @@ public sealed class ApiClientTests
     {
         var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.Created)
         {
-            Content = JsonContent.Create(new AuthResponse("token-abc", User))
+            Content = JsonContent.Create(new AuthResponse("token-abc", "refresh-abc", DateTimeOffset.UtcNow.AddMinutes(15), User))
         });
 
         var result = await client.RegisterAsync("user@example.com", "password", CancellationToken.None);
@@ -39,7 +39,7 @@ public sealed class ApiClientTests
     {
         var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = JsonContent.Create(new AuthResponse("token-xyz", User))
+            Content = JsonContent.Create(new AuthResponse("token-xyz", "refresh-xyz", DateTimeOffset.UtcNow.AddMinutes(15), User))
         });
 
         var result = await client.LoginAsync("user@example.com", "password", CancellationToken.None);
@@ -86,10 +86,10 @@ public sealed class ApiClientTests
         var client = CreateClient(request =>
         {
             captured = request;
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<ClipDto>()) };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new ClipPage([], null)) };
         }, tokenStore);
 
-        await client.GetClipsAsync(CancellationToken.None);
+        await client.GetClipsPageAsync(50, null, CancellationToken.None);
 
         Assert.NotNull(captured);
         Assert.Equal("Bearer", captured.Headers.Authorization?.Scheme);
@@ -102,10 +102,10 @@ public sealed class ApiClientTests
         var clip = new ClipDto(Guid.NewGuid(), "hello", "device", DateTimeOffset.UtcNow);
         var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = JsonContent.Create(new[] { clip })
+            Content = JsonContent.Create(new ClipPage([clip], null))
         });
 
-        var result = await client.GetClipsAsync(CancellationToken.None);
+        var result = (await client.GetClipsPageAsync(50, null, CancellationToken.None)).Clips;
 
         Assert.Single(result);
         Assert.Equal(clip.Id, result[0].Id);
@@ -189,7 +189,7 @@ public sealed class ApiClientTests
         var failure = new HttpRequestException("connection refused");
         var client = CreateClient(_ => throw failure);
 
-        var exception = await Assert.ThrowsAsync<ApiException>(() => client.GetClipsAsync(CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<ApiException>(() => client.GetClipsPageAsync(50, null, CancellationToken.None));
 
         Assert.Same(failure, exception.InnerException);
     }
@@ -199,7 +199,98 @@ public sealed class ApiClientTests
     {
         var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
 
-        await Assert.ThrowsAsync<ApiException>(() => client.GetClipsAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<ApiException>(() => client.GetClipsPageAsync(50, null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetClipsPage_Unauthorized_RefreshesAndRetriesWithNewToken()
+    {
+        var tokenStore = new FakeTokenStore { Token = "expired-token", RefreshToken = "refresh-1" };
+        var refreshed = new AuthResponse(
+            "new-token", "refresh-2", DateTimeOffset.UtcNow.AddMinutes(15), User);
+        var authorizedCalls = 0;
+        var client = CreateClient(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/auth/refresh", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(refreshed) };
+            }
+
+            authorizedCalls++;
+            if (authorizedCalls == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
+
+            Assert.Equal("new-token", request.Headers.Authorization?.Parameter);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new ClipPage([], null))
+            };
+        }, tokenStore);
+
+        var page = await client.GetClipsPageAsync(50, null, CancellationToken.None);
+
+        Assert.Empty(page.Clips);
+        Assert.Equal(2, authorizedCalls);
+        Assert.Equal("new-token", tokenStore.Token);
+        Assert.Equal("refresh-2", tokenStore.RefreshToken);
+    }
+
+    [Fact]
+    public async Task GetMe_UnauthorizedAndRefreshFails_RaisesSessionExpiredAndClearsSession()
+    {
+        var tokenStore = new FakeTokenStore { Token = "expired-token", RefreshToken = "bad-refresh" };
+        var client = CreateClient(request =>
+            request.RequestUri!.AbsolutePath.EndsWith("/auth/refresh", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                : new HttpResponseMessage(HttpStatusCode.Unauthorized), tokenStore);
+        var expired = false;
+        client.SessionExpired += (_, _) => expired = true;
+
+        var user = await client.GetMeAsync(CancellationToken.None);
+
+        Assert.Null(user);
+        Assert.True(expired);
+        Assert.Null(tokenStore.Token);
+        Assert.Null(tokenStore.RefreshToken);
+    }
+
+    [Fact]
+    public async Task CreateHubTokenAsync_ReturnsShortLivedToken()
+    {
+        var hubToken = new HubTokenResponse("hub-token", DateTimeOffset.UtcNow.AddSeconds(60));
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(hubToken)
+        });
+
+        var result = await client.CreateHubTokenAsync(CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("hub-token", result.Token);
+    }
+
+    [Fact]
+    public async Task LogoutAsync_RevokesAndClearsStoredSession()
+    {
+        var tokenStore = new FakeTokenStore { Token = "access", RefreshToken = "refresh" };
+        var logoutCalls = 0;
+        var client = CreateClient(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/auth/logout", StringComparison.Ordinal))
+            {
+                logoutCalls++;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }, tokenStore);
+
+        await client.LogoutAsync(CancellationToken.None);
+
+        Assert.Equal(1, logoutCalls);
+        Assert.Null(tokenStore.Token);
+        Assert.Null(tokenStore.RefreshToken);
     }
 
     private static ApiClient CreateClient(
