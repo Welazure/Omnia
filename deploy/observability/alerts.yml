@@ -1,0 +1,55 @@
+groups:
+  - name: omnia
+    rules:
+      - alert: OmniaNotReady
+        expr: up{job="omnia-api"} == 0 or omnia_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Omnia API is not ready (database unreachable or migrations pending).
+
+      - alert: OmniaHigh5xxRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{job="omnia-api",http_response_status_code=~"5.."}[5m]))
+          /
+          sum(rate(http_server_request_duration_seconds_count{job="omnia-api"}[5m])) > 0.02
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 2% of API requests are failing with 5xx.
+
+      - alert: OmniaSlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_request_duration_seconds_bucket{job="omnia-api"}[5m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: p95 request latency is above one second.
+
+      - alert: OmniaAuthFailureSpike
+        expr: sum(rate(omnia_auth_failures_total[5m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Elevated authentication failures (possible credential stuffing).
+
+      - alert: OmniaHubConnectionChurn
+        expr: sum(rate(omnia_hub_connections_total[5m])) > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: SignalR connections are churning; check proxy WebSocket support.
+
+      - alert: OmniaPostgresDiskPressure
+        expr: pg_database_size_bytes{datname="omnia"} > 8e9
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: Omnia database is above 8 GB; check retention and quota.

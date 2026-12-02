@@ -1,0 +1,51 @@
+{
+  "title": "Omnia",
+  "uid": "omnia",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Request rate by status",
+      "targets": [
+        { "expr": "sum by (http_response_status_code) (rate(http_server_request_duration_seconds_count{job=\"omnia-api\"}[5m]))" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "p95 latency",
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"omnia-api\"}[5m])))" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Clips created",
+      "targets": [
+        { "expr": "sum(rate(omnia_clips_created_total[5m]))" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Auth failures",
+      "targets": [
+        { "expr": "sum(rate(omnia_auth_failures_total[5m]))" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Hub connections",
+      "targets": [
+        { "expr": "sum(rate(omnia_hub_connections_total[5m]))" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Npgsql pool",
+      "targets": [
+        { "expr": "npgsql_pool_busy{job=\"omnia-api\"}" },
+        { "expr": "npgsql_pool_idle{job=\"omnia-api\"}" }
+      ]
+    }
+  ]
+}
