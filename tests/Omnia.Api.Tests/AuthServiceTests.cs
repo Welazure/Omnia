@@ -87,10 +87,14 @@ public class AuthServiceTests(PostgresContainerFixture fixture)
         var context = TestDatabase.CreateContext(connectionString);
         await context.Database.MigrateAsync();
 
+        var jwtOptions = new JwtOptions { Secret = ApiFactory.JwtSecret };
         var service = new AuthService(
             context,
             new PasswordHasher<User>(),
-            new JwtTokenService(new JwtOptions { Secret = ApiFactory.JwtSecret }),
+            new JwtTokenService(jwtOptions),
+            new LoginThrottle(new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
+            jwtOptions,
             NullLogger<AuthService>.Instance);
 
         return (service, context);

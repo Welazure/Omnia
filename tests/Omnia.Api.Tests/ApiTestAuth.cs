@@ -22,4 +22,11 @@ internal static class ApiTestAuth
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
         return auth;
     }
+
+    public static async Task<HubTokenResponse> GetHubTokenAsync(HttpClient client)
+    {
+        var response = await client.GetAsync(ApiRoutes.HubToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<HubTokenResponse>())!;
+    }
 }
