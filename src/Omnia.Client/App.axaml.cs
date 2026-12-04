@@ -23,7 +23,12 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
 #if DEBUG
-        this.AttachDeveloperTools();
+        // Developer tools support a single attachment per process. Automated UI hosts (headless
+        // E2E runs) create several Application instances, so they opt out with this variable.
+        if (Environment.GetEnvironmentVariable("OMNIA_DISABLE_DEVTOOLS") != "1")
+        {
+            this.AttachDeveloperTools();
+        }
 #endif
     }
 
