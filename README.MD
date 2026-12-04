@@ -8,6 +8,65 @@ On supported devices Omnia also syncs the OS clipboard itself: copy text anywher
 devices automatically, and a clip created on another device is written straight to this device's clipboard. The
 account is the sync channel, so there is no room PIN, no pairing step, and nothing to configure between devices.
 
+## Why Omnia
+
+### The problem being solved
+
+Short text — a URL, an address, a code snippet — is still awkward to move between your own devices. Emailing
+yourself, a chat app, or a cloud note means extra accounts, manual steps, and often a copy that is stale on the
+other device. Many existing clipboard-sync tools require pairing codes, run on only one OS, or route everything
+through a vendor's cloud.
+
+### Target users
+
+- One person with two or more devices (laptop, phone, browser) who moves short text throughout the day.
+- Self-hosters and privacy-conscious users who want the relay on hardware they control.
+- Small teams or families that share one instance while keeping accounts isolated.
+
+### Main benefits
+
+- **No pairing.** Sign in on each device; the account is the sync channel.
+- **Real-time.** A clip reaches the account's other devices in seconds (CI asserts a 2-second budget).
+- **Automatic clipboard sync** on supported heads, with echo suppression and a pause toggle.
+- **Cross-platform**, including a browser client that needs no install.
+- **Self-hosted.** One Docker Compose stack, no external service dependency.
+- **Account isolation** and short-lived, revocable sessions.
+
+### Core features (MVP)
+
+- Email/password accounts with 15-minute access tokens, rotating refresh tokens, and immediate revocation on
+  sign-out, sign-out-everywhere, or password change.
+- Create, list, copy, and delete text clips, newest first; a create identical to the newest clip is skipped.
+- Live fan-out over SignalR, with a reconnect re-fetch of the newest page.
+- Two-way OS clipboard sync on Desktop, best-effort on Android, manual on iOS/Browser; the pause choice persists.
+- Self-hosted stack: PostgreSQL 17, a one-shot migration job, `/live` and `/ready`, a TLS proxy sample,
+  backup/restore, and alerts.
+- Limits: 8 KiB per clip, 10,000 clips per account, 90-day retention.
+
+### Explicitly not done (out of scope for v1.0)
+
+- **End-to-end encryption.** The relay can read clip text; at-rest protection is the database's responsibility.
+- **Files, images, rich text, clip editing, or search.** Clips are immutable plain text.
+- **Offline cache/outbox or local clip CRUD.** Clips are server-authoritative (see
+  [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md)).
+- **Multi-instance scaling.** Throttling is in-process and SignalR has no backplane.
+- **Automatic clipboard sync on iOS and in the browser.** Both are manual because the OS/browser gates reads.
+- **Password reset, email verification, and 2FA.**
+- **A strict Content-Security-Policy.** Recommended hardening, not configured; the browser keeps tokens in
+  plaintext `sessionStorage`.
+- **Store distribution.** Android ships as a release APK, not a Play Store listing.
+
+### Success criteria
+
+- Two devices on one account exchange a clip within 2 seconds, asserted by `ClipSyncLatencyTests`.
+- Register → create → copy → delete → sign out works end-to-end on Desktop, Android, and Browser.
+- A fresh clone builds, runs, and passes the client, API, and desktop E2E suites using only the documented steps.
+- Automatic sync uploads each change once, applies remote clips, and produces no echo loop; pausing stops both
+  directions.
+- Every security control names its test in [docs/security-review.md](docs/security-review.md), and the three
+  exposure areas are tracked in [docs/risk-register.md](docs/risk-register.md).
+- An operator can self-host from this README and confirm readiness at `/ready`.
+
 ## Stack
 
 - **Backend:** ASP.NET Core Web API (.NET 10)
@@ -246,6 +305,9 @@ Omnia.slnx
 | Demo video | Record locally with the script; save as `demo.mp4` at the repo root |
 | Security verification | [docs/security-review.md](docs/security-review.md) |
 | Security policy / private reporting | [SECURITY.md](SECURITY.md) |
+| Risk register (device permission, sensitive storage, logs) | [docs/risk-register.md](docs/risk-register.md) |
+| Failed-test impact and safe red-state reproduction | [docs/testing-failure-impact.md](docs/testing-failure-impact.md) |
+| P1–P12 delivery matrix and owners | [docs/p1-p12-completion.md](docs/p1-p12-completion.md) |
 | Safe logs and remediation | [docs/incident-log-examples.md](docs/incident-log-examples.md) |
 | Folder architecture rationale (v1.1) | [docs/architecture-rationale.md](docs/architecture-rationale.md) |
 | P5 local-data decision (no local CRUD; what persists) | [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md) |
