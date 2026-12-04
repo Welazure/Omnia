@@ -1,12 +1,19 @@
 using System.Net;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Omnia.Client.Services;
 using Omnia.Shared.Contracts;
 using Omnia.Shared.Realtime;
 
 namespace Omnia.Client.Services;
 
-public sealed class RealtimeClient(IHubConnectionFactory connectionFactory, IApiClient apiClient) : IRealtimeClient
+public sealed class RealtimeClient(
+    IHubConnectionFactory connectionFactory,
+    IApiClient apiClient,
+    ILogger<RealtimeClient>? logger = null) : IRealtimeClient
 {
+    private readonly ILogger<RealtimeClient> logger = logger ?? NullLogger<RealtimeClient>.Instance;
+
     private readonly List<IDisposable> hubSubscriptions = [];
 
     private IHubConnectionAdapter? connection;
@@ -48,11 +55,26 @@ public sealed class RealtimeClient(IHubConnectionFactory connectionFactory, IApi
         {
             await connection.StartAsync(cancellationToken);
         }
-        catch (Exception exception) when (IsUnauthorized(exception))
+        catch (Exception exception)
         {
             SetStatus(ConnectionStatus.Disconnected);
-            SessionExpired?.Invoke(this, EventArgs.Empty);
-            throw;
+
+            if (IsUnauthorized(exception))
+            {
+                SessionExpired?.Invoke(this, EventArgs.Empty);
+                throw;
+            }
+
+            if (exception is OperationCanceledException)
+            {
+                throw;
+            }
+
+            // The hub only carries live updates; clips still flow over REST. A failed handshake
+            // (cleartext blocked by the platform, no route to the hub, a proxy in the way)
+            // therefore leaves the client offline instead of failing sign-in or killing the app.
+            logger.LogWarning(exception, "Connecting to the clips hub failed; continuing offline.");
+            return;
         }
 
         SetStatus(ConnectionStatus.Connected);
