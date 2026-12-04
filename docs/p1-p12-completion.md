@@ -5,6 +5,9 @@
 deviation" means the requirement is met in substance but one stated part is deliberately different. "Out of
 scope" means the requirement does not apply to this product, with the reason recorded.
 
+P4/P7/P8 are delivered by `gaps/ui`; P6/P9 by `gaps/tests`. Merge those PRs before tagging a release; this
+matrix is the cross-PR accountability record, not a claim that every row is already on `main`.
+
 | P# | Requirement | Status | Owner | Evidence | Residual note |
 |---|---|---|---|---|---|
 | P1 | README states the problem, target users, benefits, core MVP features, what is out of scope, and success criteria | **Done** | Docs/QA | [README.MD](../README.MD#why-omnia) sections *Why Omnia* → *Success criteria*; [checklist_mvp.md](../checklist_mvp.md) | Keep the out-of-scope list aligned with release notes when scope changes. |
