@@ -100,14 +100,33 @@ log "==> Mapping device tcp:$API_PORT -> host tcp:$API_PORT"
 "$ADB_CMD" shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
 "$ADB_CMD" logcat -c >/dev/null 2>&1 || true
 
-log "==> Launching $PACKAGE"
-"$ADB_CMD" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+# First-boot OOBE screens can steal focus on a fresh emulator. The Google APIs image ships
+# Calendar with a multi-page "What's New" flow that re-opens even after force-stop, so disable it.
+"$ADB_CMD" shell pm disable-user --user 0 com.google.android.calendar >/dev/null 2>&1 || true
+for system_pkg in com.google.android.calendar com.google.android.apps.photos com.android.vending; do
+  "$ADB_CMD" shell am force-stop "$system_pkg" >/dev/null 2>&1 || true
+done
+"$ADB_CMD" shell input keyevent 82 >/dev/null 2>&1 || true
+"$ADB_CMD" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+
+MAIN_COMPONENT="$("$ADB_CMD" shell cmd package resolve-activity --brief "$PACKAGE" 2>/dev/null | tail -1 | tr -d '\r')"
+
+is_foreground() {
+  "$ADB_CMD" shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | grep -q "$PACKAGE"
+}
+
+bring_to_front() {
+  if [[ "$MAIN_COMPONENT" == */* ]]; then
+    "$ADB_CMD" shell am start -n "$MAIN_COMPONENT" >/dev/null 2>&1 || true
+  else
+    "$ADB_CMD" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+  fi
+}
 
 wait_for_foreground() {
-  local deadline=$((SECONDS + 60))
+  local deadline=$((SECONDS + 180))
   while (( SECONDS < deadline )); do
-    if "$ADB_CMD" shell dumpsys window windows 2>/dev/null \
-        | grep -E 'mCurrentFocus|mFocusedApp' | grep -q "$PACKAGE"; then
+    if is_foreground; then
       return 0
     fi
     sleep 1
@@ -115,7 +134,25 @@ wait_for_foreground() {
   return 1
 }
 
-wait_for_foreground || fail "$PACKAGE did not come to the foreground within 60s."
+ensure_foreground() {
+  if is_foreground; then
+    return 0
+  fi
+
+  bring_to_front
+  local deadline=$((SECONDS + 30))
+  while (( SECONDS < deadline )); do
+    if is_foreground; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+log "==> Launching $PACKAGE"
+bring_to_front
+wait_for_foreground || fail "$PACKAGE did not come to the foreground within 180s."
 
 # Let Avalonia lay out the first frame.
 sleep 3
@@ -211,18 +248,16 @@ tap_text_or_fallback "Password" "$PASSWORD_Y_PX"
 log "==> Registering"
 tap_text_or_fallback "Sign up" "$SUBMIT_Y_PX"
 
-# Wait until the workspace is reachable: its "Account" button is exposed, or the API accepts the
-# new credentials (registration succeeded and the app navigates deterministically).
+# Wait for the workspace itself. The API login is a secondary confirmation only: the clip step
+# needs the real workspace on screen, and a first-boot OOBE app can steal focus mid-flow.
 wait_for_workspace() {
-  local deadline=$((SECONDS + 45))
+  local deadline=$((SECONDS + 90))
   while (( SECONDS < deadline )); do
-    if find_node_center "Account" >/dev/null 2>&1; then return 0; fi
-    if curl -fsS --max-time 3 -H 'Content-Type: application/json' \
-        -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" \
-        "$API_URL/auth/login" >/dev/null 2>&1; then
+    if find_node_center "Type a clip" >/dev/null 2>&1 || find_node_center "Account" >/dev/null 2>&1; then
       return 0
     fi
-    sleep 5
+    ensure_foreground || true
+    sleep 2
   done
   return 1
 }
@@ -230,7 +265,8 @@ wait_for_workspace() {
 wait_for_workspace || fail "registration did not reach the workspace (check $ARTIFACT_DIR)."
 
 log "==> Creating a clip"
-"$ADB_CMD" shell input tap "$X_PX" "$CLIP_INPUT_Y_PX"
+ensure_foreground || true
+tap_text_or_fallback "Type a clip" "$CLIP_INPUT_Y_PX"
 "$ADB_CMD" shell input text "${CLIP// /%s}"
 "$ADB_CMD" shell input keyevent 66   # KEYCODE_ENTER
 sleep 3

@@ -121,14 +121,44 @@ The script:
    (`E2E_REQUIRE_DEVICE=1` turns that into an error).
 2. Verifies `/ready`, installs the APK with `adb install -r`, and maps the device loopback with
    `adb reverse tcp:8080 tcp:8080`.
-3. Clears app data, launches `com.welazure.omnia`, and waits for the app to be foreground.
+3. Clears app data, disables the first-boot Calendar OOBE on the test device, launches
+   `com.welazure.omnia`, and waits for the app to be foreground.
 4. Switches to registration mode, fills the email/password fields, and registers a unique account.
 5. Enters a unique clip in the workspace input and presses Enter.
-6. Verifies the clip appears. Avalonia renders into one Android surface, so if `uiautomator` does not
-   expose the text, the script falls back to checking the clip through the API and keeps the
-   screenshot for manual confirmation.
+6. Verifies the clip appears. On the tested API 35 image Avalonia's accessibility bridge exposes the
+   login and workspace text, so the script taps exact `uiautomator` bounds; if an image does not
+   expose them, it falls back to checking the clip through the API and keeps the screenshot for
+   manual confirmation.
 7. Writes `artifacts/android/e2e.png` on success and captures `e2e.png`, `e2e-logcat.txt`, and
    `e2e-ui.xml` on failure.
+
+### Current emulator result
+
+On the `omnia-test` AVD (Pixel 5, Android 15/API 35, WHPX), the script installs the APK, registers
+an account (`POST /auth/register` → 201), and reaches the workspace, but the app then crashes in
+`ShellViewModel.ShowWorkspaceAsync`:
+
+- `RealtimeClient.ConnectAsync` → SignalR negotiate
+- `System.Net.Http.HttpRequestException: Connection failure` in
+  `Xamarin.Android.Net.AndroidMessageHandler.ConnectAsync`
+- `LoginViewModel.SubmitAsync` only catches `ApiException`, so the exception escapes to
+  `AsyncRelayCommand` and the process dies with `FATAL EXCEPTION: main`
+
+The REST calls (`/auth/register`, `/auth/login`, `/auth/hub-token`) succeed through the same
+`adb reverse tcp:8080 tcp:8080` mapping; only the SignalR negotiate fails. This is an
+application/transport bug, not a harness failure. `artifacts/android/e2e-logcat.txt` contains the
+full stack.
+
+Next step: fix the Android SignalR transport (for example force IPv4/HTTP/1.1 or supply an
+`HttpMessageHandler` that works with the emulator loopback and cleartext policy), then rerun:
+
+```bash
+# API on 127.0.0.1:8080, emulator booted
+bash scripts/e2e-android.sh
+```
+
+The script also force-stops and disables `com.google.android.calendar` on the test device; the
+Google APIs image ships a multi-page "What's New" OOBE that steals focus from the app mid-flow.
 
 ### Coordinates and fallbacks
 
