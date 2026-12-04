@@ -11,6 +11,8 @@ public sealed class FakeNavigationService : INavigationService
 
     public int ShowWorkspaceCalls { get; private set; }
 
+    public Exception? ThrowOnShowWorkspace { get; set; }
+
     public int ShowLoginCalls { get; private set; }
 
     public int ShowAccountCalls { get; private set; }
@@ -20,6 +22,12 @@ public sealed class FakeNavigationService : INavigationService
     public Task ShowWorkspaceAsync(CancellationToken cancellationToken = default)
     {
         ShowWorkspaceCalls++;
+
+        if (ThrowOnShowWorkspace is not null)
+        {
+            return Task.FromException(ThrowOnShowWorkspace);
+        }
+
         CurrentPage = new StubViewModel();
         CurrentPageChanged?.Invoke(this, EventArgs.Empty);
         return Task.CompletedTask;
