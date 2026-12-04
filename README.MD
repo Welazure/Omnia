@@ -202,9 +202,11 @@ Omnia.slnx
 │  ├─ Omnia.Client.Android/  # Avalonia Android head
 │  ├─ Omnia.Client.iOS/      # Avalonia iOS head
 │  └─ Omnia.Client.Browser/  # Avalonia WebAssembly head
-└─ tests/
-   ├─ Omnia.Api.Tests/       # xUnit API integration/unit tests (Testcontainers)
-   └─ Omnia.Client.Tests/    # xUnit client tests (fakes, no network)
+├─ tests/
+│  ├─ Omnia.Api.Tests/       # xUnit API integration/unit tests (Testcontainers)
+│  └─ Omnia.Client.Tests/    # xUnit client tests (fakes, no network)
+├─ deploy/                   # nginx, backup/restore, alerts, dashboard
+└─ docs/                     # security, incident, architecture, verification
 ```
 
 ## How It Works
@@ -222,6 +224,20 @@ Omnia.slnx
 5. **Recover** — if the connection drops, the client shows Reconnecting, retries, and re-fetches the first page of
    `GET /clips?limit=50` once it is back online. Older pages are loaded on demand. An expired or revoked session
    clears the stored credentials and returns to the login screen with a "Session expired" notice.
+
+## Delivery Evidence
+
+| Artifact | Location |
+|---|---|
+| Runbook (fresh clone, build, run, test, backup) | [HowToRun.md](HowToRun.md) |
+| MVP user stories and test status | [checklist_mvp.md](checklist_mvp.md) |
+| Demo walkthrough script | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) |
+| Security verification | [docs/security-review.md](docs/security-review.md) |
+| Security policy / private reporting | [SECURITY.md](SECURITY.md) |
+| Safe logs and remediation | [docs/incident-log-examples.md](docs/incident-log-examples.md) |
+| Folder architecture rationale (v1.1) | [docs/architecture-rationale.md](docs/architecture-rationale.md) |
+| Closed deployment issues and evidence | [docs/deployment-issues.md](docs/deployment-issues.md) |
+| Operations runbook | [deploy/README.md](deploy/README.md) |
 
 ## Troubleshooting
 

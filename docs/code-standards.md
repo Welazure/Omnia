@@ -2,10 +2,10 @@
 
 ## Source of truth
 
-At planning time (2026-10-01) the repository contained **no application code**, only the spec
-(`Architecture.MD`, `README.MD`). These standards are therefore seeded from the spec plus standard
-.NET / Avalonia conventions. Re-run the code-standards scan once real code exists to reconcile
-against actual practice.
+These standards were seeded from the spec when the repository had no application code. They have been
+reconciled against the shipped MVP: the API is a modular monolith under `src/Omnia.Api`, the shared Avalonia UI
+lives under `src/Omnia.Client`, and the two test projects under `tests/` cover API integration and client
+business rules. See `docs/architecture-rationale.md` for the folder rationale.
 
 ## C# / .NET style
 

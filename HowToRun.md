@@ -125,7 +125,15 @@ The API suite covers migration/readiness failures, concurrent startup, token rot
 rate limiting, clip limits/pagination/quota/retention, hub tokens, and log redaction. Testcontainers
 pulls `postgres:16` on first run.
 
-See [checklist_mvp.md](checklist_mvp.md) for how each user story maps to these tests.
+Expected result on the final v1.0 code:
+
+| Suite | Result |
+|---|---|
+| `Omnia.Client.Tests` | **163 passed, 0 failed** |
+| `Omnia.Api.Tests` | **106 passed, 0 failed** |
+
+See [checklist_mvp.md](checklist_mvp.md) for how each user story maps to these tests, and
+[docs/security-review.md](docs/security-review.md) for the security evidence.
 
 ---
 

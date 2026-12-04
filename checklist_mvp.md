@@ -8,8 +8,8 @@ automatically in both directions.
 
 | Check | Result |
 |---|---|
-| `dotnet test tests/Omnia.Client.Tests` | **162 passed, 0 failed** |
-| `dotnet test tests/Omnia.Api.Tests` | **103 passed, 0 failed** |
+| `dotnet test tests/Omnia.Client.Tests` | **163 passed, 0 failed** |
+| `dotnet test tests/Omnia.Api.Tests` | **106 passed, 0 failed** |
 | Backend running | `GET /health` → **200 OK**, `postgres` + `api` healthy |
 | Desktop client | launches, connects to the API |
 
@@ -102,7 +102,7 @@ Only files that assert business rules are listed; all pass.
 | `ClipSyncLatencyTests.cs` | API | End-to-end delivery under budget |
 | `UniqueEmailIndexTests.cs` / `PostgresErrorsTests.cs` | API | Data-integrity rules |
 | `ClipboardViewModelTests.cs` | Client | Submit validation, copy/delete, toggle persistence |
-| `ClipboardSyncCoordinatorTests.cs` | Client | Upload-once, debounce/coalesce, gating (off/disconnected/unauthenticated) |
+| `ClipboardSyncCoordinatorTests.cs` | Client | Upload-once, debounce/coalesce, gating (off/disconnected/unauthenticated), retry after failed upload |
 | `RemoteClipApplierTests.cs` | Client | Apply remote clip, skip self-device, no echo |
 | `PollingClipboardMonitorTests.cs` | Client | One event per distinct change, guard suppression |
 | `ClipboardWriteGuardTests.cs` | Client | Self-write suppression, clears on failure |
@@ -110,6 +110,7 @@ Only files that assert business rules are listed; all pass.
 | `FileDeviceIdStoreTests.cs` | Client | Stable id across restarts/concurrency |
 | `ClipSyncServiceTests.cs` | Client | Realtime list + reconnect refresh |
 | `AutoSyncToggleTests.cs` | Client | Pause stops both directions |
+| `LoginThrottleTests.cs` | API | Per-email lockout, reset, bounded cache lifetime |
 
 ---
 
@@ -129,8 +130,8 @@ Only files that assert business rules are listed; all pass.
 
 ```bash
 # 1. tests
-dotnet test tests/Omnia.Client.Tests     # 162 passed
-dotnet test tests/Omnia.Api.Tests        # 103 passed (Docker must be running)
+dotnet test tests/Omnia.Client.Tests     # 163 passed
+dotnet test tests/Omnia.Api.Tests        # 106 passed (Docker must be running)
 
 # 2. runnable app
 docker compose up --build                # API + PostgreSQL

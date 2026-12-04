@@ -25,33 +25,36 @@ replaces that with user accounts, so the account itself is the sync channel and 
 ## Solution Structure
 
 ```
-Omnia.sln
+Omnia.slnx
 ├─ src/
 │  ├─ Omnia.Shared/          # contracts shared by API and client (no dependencies on either)
-│  │    Contracts/  ClipDto, CreateClipRequest, RegisterRequest, LoginRequest, AuthResponse
+│  │    Contracts/  ClipDto, ClipPage, AuthResponse, ClipLimits, auth requests
 │  │    Realtime/   IClipClient (hub methods), HubRoutes
 │  │    Http/       ApiRoutes (route constants)
 │  ├─ Omnia.Api/             # ASP.NET Core Web API
-│  │    Endpoints/  AuthController, ClipsController
-│  │    Hubs/       ClipHub : Hub<IClipClient>
-│  │    Services/   IAuthService, IClipService (+ implementations)
-│  │    Data/       OmniaDbContext, Migrations/
-│  │    Auth/       JwtTokenService, PasswordHasher
+│  │    Auth/            JwtOptions, JwtTokenService, bearer/session validation
+│  │    Controllers/     AuthController, ClipsController
+│  │    Data/            OmniaDbContext, entities, Migrations/
+│  │    Hubs/            ClipHub : Hub<IClipClient>
+│  │    Infrastructure/  DatabaseMigrator, readiness check, request logging, 503 mapping
+│  │    Realtime/        CORS and SignalR registration
+│  │    Services/        AuthService, ClipService, ClipRetentionService, LoginThrottle
+│  │    Telemetry/       OmniaTelemetry
 │  │    Program.cs
-│  └─ Omnia.Client/          # Avalonia UI (shared: all UI and logic live here)
-│       Views/      LoginView, ClipboardView, AccountView
-│       ViewModels/ LoginViewModel, ClipboardViewModel, AccountViewModel
-│       Services/   IApiClient, IRealtimeClient, IClipboardService, ITokenStore,
-│                   IClipboardMonitor, ClipboardSyncCoordinator, RemoteClipApplier,
-│                   IAutoSyncSettings, ClipboardCapability
-│       App.axaml
-├─ src/
+│  ├─ Omnia.Client/          # Avalonia UI (shared: all UI and logic live here)
+│  │    Views/      LoginView, ClipboardView, AccountView
+│  │    ViewModels/ LoginViewModel, ClipboardViewModel, AccountViewModel, ShellViewModel
+│  │    Services/   IApiClient, IRealtimeClient, IClipboardService, ITokenStore,
+│  │                IClipboardMonitor, ClipboardSyncCoordinator, RemoteClipApplier,
+│  │                IAutoSyncSettings, ClipboardCapability, SessionExpiryState
+│  │    App.axaml
 │  ├─ Omnia.Client.Desktop/  # platform head
 │  ├─ Omnia.Client.Android/  # platform head
 │  ├─ Omnia.Client.iOS/      # platform head
 │  └─ Omnia.Client.Browser/  # platform head (WebAssembly)
 └─ tests/
-   └─ Omnia.Api.Tests/       # xUnit: service + endpoint integration tests
+   ├─ Omnia.Api.Tests/       # xUnit: services, endpoints, migrations, hub, security
+   └─ Omnia.Client.Tests/    # xUnit: ViewModels, services, sync logic (fakes)
 ```
 
 The client follows Avalonia's multi-platform layout (the `avalonia.xplat` template): a shared `Omnia.Client`
@@ -65,35 +68,53 @@ Boundaries:
 - `Omnia.Api` owns the database and all business rules. The client never talks to PostgreSQL directly.
 - Client ViewModels depend only on interfaces (`IApiClient`, `IRealtimeClient`, `IClipboardService`, `ITokenStore`),
   never on concrete HTTP or SignalR types, so they are unit-testable with fakes.
+- `tests/Omnia.Api.Tests` may use real PostgreSQL; `tests/Omnia.Client.Tests` must stay network-free and fast.
 
 ## Domain Model
 
-Two tables. There is no `Room` table and no PIN.
+Three tables. There is no `Room` table and no PIN.
 
 ### Users
 
-| Column       | Type        | Notes                        |
-|--------------|-------------|------------------------------|
-| Id           | uuid        | Primary key                  |
-| Email        | text        | Unique, case-insensitive     |
-| PasswordHash | text        | ASP.NET Core password hash   |
-| CreatedAt    | timestamptz |                              |
+| Column       | Type        | Notes                              |
+|--------------|-------------|------------------------------------|
+| Id           | uuid        | Primary key                        |
+| Email        | text        | Unique, case-insensitive           |
+| PasswordHash | text        | ASP.NET Core password hash         |
+| TokenVersion | integer     | Bumped to revoke every session     |
+| CreatedAt    | timestamptz |                                    |
 
 ### Clips
 
-| Column    | Type        | Notes                                    |
-|-----------|-------------|------------------------------------------|
-| Id        | uuid        | Primary key                              |
-| UserId    | uuid        | Foreign key to Users.Id, indexed         |
-| Content   | text        | The clip text                            |
-| DeviceId  | text        | Nullable; identifies the sending device  |
-| CreatedAt | timestamptz |                                          |
+| Column    | Type        | Notes                                          |
+|-----------|-------------|------------------------------------------------|
+| Id        | uuid        | Primary key                                    |
+| UserId    | uuid        | Foreign key to Users.Id                        |
+| Content   | text        | The clip text (max 8 KiB UTF-8)                |
+| DeviceId  | text        | Nullable; identifies the sending device        |
+| CreatedAt | timestamptz |                                                |
+| Sequence  | bigint      | Monotonic per-user timeline / pagination cursor |
+
+Index: `(UserId, Sequence DESC)` for the newest-first page query.
+
+### RefreshTokens
+
+| Column    | Type        | Notes                                      |
+|-----------|-------------|--------------------------------------------|
+| Id        | uuid        | Primary key, also the JWT `sid` claim      |
+| UserId    | uuid        | Foreign key to Users.Id                    |
+| TokenHash | text        | SHA-256 of the random refresh token        |
+| DeviceId  | text        | Nullable; best-effort device label         |
+| CreatedAt | timestamptz |                                            |
+| ExpiresAt | timestamptz |                                            |
+| RevokedAt | timestamptz | Nullable; set on logout/password change    |
 
 Rules:
 
 - A clip belongs to exactly one user and is only ever visible to that user.
-- Deleting a clip is permanent (hard delete).
+- Deleting a clip is permanent (hard delete); retention removes clips older than the configured window.
 - Every query is scoped by the authenticated user's `UserId`.
+- Every authenticated request checks that the session exists, is unexpired/unrevoked, and matches `TokenVersion`.
 
 ## Authentication
 
@@ -227,9 +248,13 @@ external change, and the server skips a clip identical to the account's newest o
 ## Testing
 
 - `Omnia.Api.Tests` uses xUnit with `WebApplicationFactory` for endpoint integration tests and `Testcontainers` for a
-  real PostgreSQL instance.
+  real PostgreSQL instance. It covers migrations/readiness, auth/session rotation, rate limits, clip limits,
+  pagination/quota/retention, hub authorization/broadcasts, log redaction, and CORS.
 - Service-layer unit tests cover auth (register/login, duplicate email, bad password) and clip CRUD scoping.
-- Client ViewModel tests run against fake `IApiClient`/`IRealtimeClient` implementations.
+- `Omnia.Client.Tests` runs against fakes only: ViewModels, API/refresh behavior, sync coordination, echo
+  suppression, encrypted token storage, HTTPS validation, pagination, and session expiry.
+- `docs/architecture-rationale.md` explains the folder boundaries; `docs/security-review.md` records the security
+  evidence; `docs/deployment-issues.md` maps closed deployment issues to code and tests.
 
 ## Deployment
 
