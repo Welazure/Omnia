@@ -11,9 +11,12 @@
 # host. No emulator => the script prints SKIP and exits 0 unless E2E_REQUIRE_DEVICE=1.
 #
 # UI automation notes:
-#   * Avalonia renders into a single Android surface, so text nodes are only visible through its
-#     accessibility bridge. The script prefers uiautomator bounds when the node text is exposed and
-#     falls back to deterministic DIP coordinates derived from the login/workspace layouts.
+#   * Avalonia renders into a single Android surface and publishes its AutomationProperties.Name
+#     values (and TextBox placeholders) through the accessibility bridge, so every interaction is
+#     resolved from a uiautomator dump by text/content-desc.
+#   * There are no coordinate fallbacks: a target the accessibility tree does not expose fails the
+#     run instead of tapping a guessed point, because a wrong tap still lets the run continue and
+#     can produce a false pass.
 #   * Artifacts: artifacts/android/e2e.png and artifacts/android/e2e-logcat.txt on failure.
 
 set -euo pipefail
@@ -157,63 +160,6 @@ wait_for_foreground || fail "$PACKAGE did not come to the foreground within 180s
 # Let Avalonia lay out the first frame.
 sleep 3
 
-screen_size() {
-  "$ADB_CMD" shell wm size | awk -F': ' '/Physical|Override/ {value=$2} END {print value}'
-}
-
-density() {
-  "$ADB_CMD" shell wm density | awk -F': ' '/Physical|Override/ {value=$2} END {print value}'
-}
-
-SIZE="$(screen_size)"
-W="${SIZE%x*}"
-H="${SIZE#*x}"
-[[ -n "$W" && -n "$H" ]] || fail "could not read the device screen size (wm size)."
-
-DENSITY="$(density)"
-DENSITY="${DENSITY:-420}"
-
-# LoginView (adaptive layout): title, subtitle, email, password, optional inline error text,
-# submit, optional "Try again", then the sign-in/sign-up toggle. Spacing is 12 DIP and the panel is
-# centered vertically inside the Avalonia surface, which excludes the status/navigation bars.
-# The accessibility tree is authoritative; these offsets are only the last-resort fallback.
-PANEL_DIP=248
-EMAIL_OFFSET_DIP=97
-PASSWORD_OFFSET_DIP=143
-SUBMIT_OFFSET_DIP=187
-TOGGLE_OFFSET_DIP=231
-
-# Bounds of the app window (the Avalonia surface): "[l,t][r,b]" on the Frame line.
-app_frame() {
-  "$ADB_CMD" shell dumpsys window windows 2>/dev/null | awk -v pkg="$PACKAGE" '
-    /Window\{/ { is_app = index($0, pkg) > 0; next }
-    is_app && /frame=\[/ {
-      if (match($0, /frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]/)) {
-        b = substr($0, RSTART + 6, RLENGTH - 6)
-        gsub(/[\[\]]/, " ", b)
-        print b
-        exit
-      }
-    }'
-}
-
-read -r FRAME_LEFT FRAME_TOP FRAME_RIGHT FRAME_BOTTOM < <(app_frame) || true
-FRAME_LEFT="${FRAME_LEFT:-0}"
-FRAME_TOP="${FRAME_TOP:-0}"
-FRAME_RIGHT="${FRAME_RIGHT:-$W}"
-FRAME_BOTTOM="${FRAME_BOTTOM:-$H}"
-
-PANEL_PX=$(( PANEL_DIP * DENSITY / 160 ))
-TOP_PX=$(( (FRAME_TOP + FRAME_BOTTOM) / 2 - PANEL_PX / 2 ))
-EMAIL_Y_PX=$(( TOP_PX + EMAIL_OFFSET_DIP * DENSITY / 160 ))
-PASSWORD_Y_PX=$(( TOP_PX + PASSWORD_OFFSET_DIP * DENSITY / 160 ))
-SUBMIT_Y_PX=$(( TOP_PX + SUBMIT_OFFSET_DIP * DENSITY / 160 ))
-TOGGLE_Y_PX=$(( TOP_PX + TOGGLE_OFFSET_DIP * DENSITY / 160 ))
-X_PX=$(( (FRAME_LEFT + FRAME_RIGHT) / 2 ))
-
-# ClipboardView: header (~52 DIP), toggle row, then ClipInput at ~110 DIP from the top.
-CLIP_INPUT_Y_PX=$(( (52 + 4 + 32 + 6 + 16) * DENSITY / 160 ))
-
 dump_ui() {
   # A failed dump leaves the previous file in place; deleting it first keeps stale nodes from
   # looking like the current screen.
@@ -225,13 +171,18 @@ dump_ui() {
   printf '%s' "$xml"
 }
 
-# Prints "x y" (pixel center) of the first node whose text/content-desc contains the needle.
+# Prints "x y" (pixel center) of the first node whose text or content-desc contains the needle.
+# Only those two attributes are searched: resource-id/class names must never satisfy a lookup.
 find_node_center() {
   local needle=$1
   local xml
   xml="$(dump_ui)" || return 1
   printf '%s' "$xml" | sed 's/></>\n</g' | awk -v needle="$needle" '
-    index($0, needle) {
+    {
+      text = ""; desc = ""
+      if (match($0, /text="[^"]*"/)) text = substr($0, RSTART + 6, RLENGTH - 7)
+      if (match($0, /content-desc="[^"]*"/)) desc = substr($0, RSTART + 14, RLENGTH - 15)
+      if (index(text, needle) == 0 && index(desc, needle) == 0) next
       if (match($0, /bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"/)) {
         b = substr($0, RSTART + 8, RLENGTH - 9)
         gsub(/\]\[/, ",", b)
@@ -245,54 +196,73 @@ find_node_center() {
     }'
 }
 
-tap_text_or_fallback() {
-  local needle=$1 fallback_y=$2
-  local center
-  center="$(find_node_center "$needle" || true)"
-  if [[ -n "$center" ]]; then
-    log "    tap '$needle' at $center (uiautomator)"
-    # shellcheck disable=SC2086
-    "$ADB_CMD" shell input tap $center
-  else
-    log "    tap '$needle' at fallback y=${fallback_y}px"
-    "$ADB_CMD" shell input tap "$X_PX" "$fallback_y"
-  fi
-}
-
-# Best-effort confirmation that the login UI is on screen. Avalonia publishes the
-# AutomationProperties.Name values as node text ("Sign in or sign up"), so the accessibility tree is
-# the primary path; the layout coordinates below are only used when the bridge exposes nothing.
-if find_node_center "Sign in or sign up" >/dev/null 2>&1; then
-  log "==> Login UI detected through uiautomator."
-else
-  log "==> Login UI not exposed by uiautomator; using layout coordinates."
-fi
-
-log "==> Switching to registration mode"
-tap_text_or_fallback "Switch between sign in and sign up" "$TOGGLE_Y_PX"
-sleep 1
-
-log "==> Filling credentials for $EMAIL"
-tap_text_or_fallback "Email" "$EMAIL_Y_PX"
-"$ADB_CMD" shell input text "${EMAIL// /%s}"
-tap_text_or_fallback "Password" "$PASSWORD_Y_PX"
-"$ADB_CMD" shell input text "${PASSWORD// /%s}"
-
-log "==> Registering"
-tap_text_or_fallback "Sign in or sign up" "$SUBMIT_Y_PX"
-
-# Login failures render as an inline message above the submit button; detecting them fails fast
-# instead of burning the workspace timeout.
-login_error() {
-  local needle
-  for needle in "Invalid email or password." "That email is already registered." \
-                "Too many sign-in attempts" "Session expired"; do
-    if find_node_center "$needle" >/dev/null 2>&1; then
+# Prints the first needle that appears in a node's text or content-desc, from a single dump.
+ui_contains() {
+  local xml needle
+  xml="$(dump_ui)" || return 1
+  for needle in "$@"; do
+    if printf '%s' "$xml" | sed 's/></>\n</g' \
+        | grep -oE '(text|content-desc)="[^"]*"' | grep -Fq -- "$needle"; then
       printf '%s' "$needle"
       return 0
     fi
   done
   return 1
+}
+
+# Taps the first node matching one of the needles. A missing target is fatal: tapping a guessed
+# coordinate can hit the wrong control and still let the run continue into a false pass.
+tap_node() {
+  local label=$1
+  shift
+  local needle center
+  for needle in "$@"; do
+    center="$(find_node_center "$needle" || true)"
+    if [[ -n "$center" ]]; then
+      log "    tap '$needle' at $center (uiautomator)"
+      # shellcheck disable=SC2086
+      "$ADB_CMD" shell input tap $center
+      return 0
+    fi
+  done
+  fail "uiautomator did not expose $label (tried: $*); refusing to tap a guessed coordinate."
+}
+
+# The accessibility tree is the only supported interaction path, so wait for it to publish the
+# login form rather than proceeding with blind taps.
+wait_for_login() {
+  local deadline=$((SECONDS + 60))
+  while (( SECONDS < deadline )); do
+    if find_node_center "Sign in or sign up" >/dev/null 2>&1; then
+      return 0
+    fi
+    ensure_foreground || true
+    sleep 1
+  done
+  return 1
+}
+
+wait_for_login || fail "the login form was not exposed through uiautomator (check $ARTIFACT_DIR)."
+log "==> Login UI detected through uiautomator."
+
+log "==> Switching to registration mode"
+tap_node "the sign-in/sign-up toggle" "Switch between sign in and sign up"
+sleep 1
+
+log "==> Filling credentials for $EMAIL"
+tap_node "the email field" "Email"
+"$ADB_CMD" shell input text "${EMAIL// /%s}"
+tap_node "the password field" "Password"
+"$ADB_CMD" shell input text "${PASSWORD// /%s}"
+
+log "==> Registering"
+tap_node "the submit button" "Sign in or sign up"
+
+# Login failures render as an inline message above the submit button; detecting them fails fast
+# instead of burning the workspace timeout.
+login_error() {
+  ui_contains "Invalid email or password." "That email is already registered." \
+              "Too many sign-in attempts" "Session expired"
 }
 
 # Wait for the workspace itself. The API login is a secondary confirmation only: the clip step
@@ -301,9 +271,8 @@ wait_for_workspace() {
   local deadline=$((SECONDS + 90))
   local error
   while (( SECONDS < deadline )); do
-    if find_node_center "Type a clip" >/dev/null 2>&1 \
-      || find_node_center "Auto-sync clipboard" >/dev/null 2>&1 \
-      || find_node_center "Open account" >/dev/null 2>&1; then
+    if ui_contains "New clip" "Send clip" "Auto-sync clipboard" "Open account" "No clips yet" \
+        >/dev/null; then
       return 0
     fi
     if error="$(login_error)"; then
@@ -319,13 +288,12 @@ wait_for_workspace || fail "registration did not reach the workspace (check $ART
 
 log "==> Creating a clip"
 ensure_foreground || true
-tap_text_or_fallback "Type a clip" "$CLIP_INPUT_Y_PX"
+tap_node "the clip input" "New clip" "Type a clip"
 "$ADB_CMD" shell input text "${CLIP// /%s}"
 "$ADB_CMD" shell input keyevent 66   # KEYCODE_ENTER
 sleep 3
 
-UI_XML="$(dump_ui || true)"
-if printf '%s' "$UI_XML" | grep -q "$CLIP"; then
+if ui_contains "$CLIP" >/dev/null; then
   log "==> Clip '$CLIP' is visible in the UI (uiautomator)."
 else
   log "WARNING: uiautomator did not expose the clip text (Avalonia renders into one surface)."
