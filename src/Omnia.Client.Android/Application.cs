@@ -24,5 +24,16 @@ namespace Omnia.Client.Android
             return base.CustomizeAppBuilder(builder)
             .WithInterFont();
         }
+
+        public override void OnCreate()
+        {
+            // Recoverable managed exceptions are handled at the Avalonia dispatcher, which never
+            // reaches this hook. What does reach it is fatal: record it for logcat and let the
+            // process terminate rather than pretend the app is still healthy.
+            AndroidEnvironment.UnhandledExceptionRaiser += (_, args) =>
+                global::Android.Util.Log.Error("Omnia", $"Unhandled exception: {args.Exception}");
+
+            base.OnCreate();
+        }
     }
 }

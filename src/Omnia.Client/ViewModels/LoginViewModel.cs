@@ -1,24 +1,34 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Omnia.Client.Services;
 
 namespace Omnia.Client.ViewModels;
 
 public partial class LoginViewModel : ViewModelBase
 {
+    private const string UnreachableMessage =
+        "Could not reach the server. Check your connection and try again.";
+
     private readonly IApiClient apiClient;
     private readonly ITokenStore tokenStore;
     private readonly INavigationService navigation;
+    private readonly INotificationService notifications;
+    private readonly ILogger<LoginViewModel> logger;
 
     public LoginViewModel(
         IApiClient apiClient,
         ITokenStore tokenStore,
         INavigationService navigation,
-        SessionExpiryState sessionExpiry)
+        SessionExpiryState sessionExpiry,
+        INotificationService notifications,
+        ILogger<LoginViewModel> logger)
     {
         this.apiClient = apiClient;
         this.tokenStore = tokenStore;
         this.navigation = navigation;
+        this.notifications = notifications;
+        this.logger = logger;
 
         if (sessionExpiry.ConsumeExpired())
         {
@@ -95,15 +105,21 @@ public partial class LoginViewModel : ViewModelBase
             await tokenStore.SaveRefreshTokenAsync(response.RefreshToken, cancellationToken);
             await navigation.ShowWorkspaceAsync(cancellationToken);
         }
-        catch (ApiException exception)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            ErrorMessage = exception.Message;
+            // A newer attempt (or page teardown) cancelled this one; there is nothing to report.
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception)
         {
             // The command runs on the UI thread: an escaping exception kills the process on
-            // Android. Anything unexpected becomes a visible error instead.
-            ErrorMessage = "Could not reach the server. Check your connection and try again.";
+            // Android. Every recoverable failure becomes a visible error and a shell notification,
+            // including timeouts, which arrive as OperationCanceledException without the caller
+            // having cancelled anything.
+            var message = exception is ApiException apiException ? apiException.Message : UnreachableMessage;
+
+            logger.LogWarning(exception, "The sign-in request failed.");
+            ErrorMessage = message;
+            notifications.ShowError(message, retry: () => SubmitAsync(CancellationToken.None));
         }
         finally
         {

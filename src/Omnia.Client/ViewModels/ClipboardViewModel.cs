@@ -16,6 +16,7 @@ public partial class ClipboardViewModel : ViewModelBase
     private readonly IUiDispatcher dispatcher;
     private readonly IAutoSyncSettings autoSyncSettings;
     private readonly IHapticFeedback hapticFeedback;
+    private readonly INotificationService notifications;
 
     private int toastGeneration;
     private bool loadingAutoSync;
@@ -30,7 +31,8 @@ public partial class ClipboardViewModel : ViewModelBase
         IUiDispatcher dispatcher,
         IAutoSyncSettings autoSyncSettings,
         IRemoteClipNotifier remoteClipNotifier,
-        IHapticFeedback hapticFeedback)
+        IHapticFeedback hapticFeedback,
+        INotificationService notifications)
     {
         this.apiClient = apiClient;
         this.clipSyncService = clipSyncService;
@@ -40,6 +42,7 @@ public partial class ClipboardViewModel : ViewModelBase
         this.dispatcher = dispatcher;
         this.autoSyncSettings = autoSyncSettings;
         this.hapticFeedback = hapticFeedback;
+        this.notifications = notifications;
 
         clipSyncService.ClipsChanged += HandleClipsChanged;
         clipSyncService.StatusChanged += HandleStatusChanged;
@@ -126,9 +129,16 @@ public partial class ClipboardViewModel : ViewModelBase
         {
             await clipSyncService.RefreshAsync(cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            // The page is going away; there is nothing to report.
+        }
+        catch (Exception)
+        {
+            // A timeout also surfaces as OperationCanceledException without the page cancelling;
+            // it must become a visible error rather than escape the command.
             LoadErrorMessage = "Could not load your clips. Check your connection and try again.";
+            notifications.ShowError(LoadErrorMessage, retry: () => LoadAsync(CancellationToken.None));
         }
         finally
         {
@@ -172,10 +182,11 @@ public partial class ClipboardViewModel : ViewModelBase
         {
             await apiClient.CreateClipAsync(content);
         }
-        catch (ApiException)
+        catch (Exception)
         {
             Input = content;
             ErrorMessage = "Could not send the clip.";
+            notifications.ShowError("Could not send the clip. Check your connection and try again.");
         }
         finally
         {
@@ -191,7 +202,16 @@ public partial class ClipboardViewModel : ViewModelBase
             return;
         }
 
-        await clipboardService.SetTextAsync(item.Content);
+        try
+        {
+            await clipboardService.SetTextAsync(item.Content);
+        }
+        catch (Exception)
+        {
+            notifications.ShowError("Could not copy the clip to the clipboard.");
+            return;
+        }
+
         hapticFeedback.Pulse();
 
         await ShowToastAsync("Copied");
@@ -213,12 +233,13 @@ public partial class ClipboardViewModel : ViewModelBase
             var deleted = await apiClient.DeleteClipAsync(item.Id);
             if (!deleted)
             {
-                await clipSyncService.RefreshAsync();
+                await RefreshQuietlyAsync();
             }
         }
-        catch (ApiException)
+        catch (Exception)
         {
-            await clipSyncService.RefreshAsync();
+            notifications.ShowError("Could not delete the clip. Check your connection and try again.");
+            await RefreshQuietlyAsync();
         }
     }
 
@@ -229,9 +250,22 @@ public partial class ClipboardViewModel : ViewModelBase
         {
             await clipSyncService.LoadMoreAsync();
         }
-        catch (ApiException)
+        catch (Exception)
         {
             ErrorMessage = "Could not load older clips.";
+            notifications.ShowError(ErrorMessage);
+        }
+    }
+
+    private async Task RefreshQuietlyAsync()
+    {
+        try
+        {
+            await clipSyncService.RefreshAsync();
+        }
+        catch (Exception)
+        {
+            // Restoring the list is best effort; the page already reports the offline status.
         }
     }
 
@@ -277,7 +311,17 @@ public partial class ClipboardViewModel : ViewModelBase
 
     private async Task LoadAutoSyncAsync()
     {
-        var enabled = await autoSyncSettings.GetEnabledAsync();
+        bool enabled;
+        try
+        {
+            enabled = await autoSyncSettings.GetEnabledAsync();
+        }
+        catch (Exception)
+        {
+            AutoSyncStatusText = "Couldn't load the auto-sync setting";
+            notifications.ShowError("Couldn't load the auto-sync setting.");
+            return;
+        }
 
         loadingAutoSync = true;
         IsAutoSyncEnabled = enabled;
