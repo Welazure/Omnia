@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Omnia.Client.ViewModels"
+             x:Class="Omnia.Client.Views.NotificationHost"
+             x:DataType="vm:ShellViewModel"
+             VerticalAlignment="Top"
+             IsHitTestVisible="True">
+    <UserControl.Styles>
+        <Style Selector="Border.notification">
+            <Setter Property="Background" Value="#1E3A2B" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="12,12,12,0" />
+        </Style>
+        <Style Selector="Border.notification.error">
+            <Setter Property="Background" Value="#3A1F1F" />
+        </Style>
+        <Style Selector="Button.notification-action">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Styles>
+
+    <ItemsControl ItemsSource="{Binding Notifications}"
+                  IsHitTestVisible="True">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Spacing="4" />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:NotificationItem">
+                <Border Classes="notification"
+                        Classes.error="{Binding IsError}"
+                        AutomationProperties.Name="{Binding Message}"
+                        AutomationProperties.LiveSetting="Assertive">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Message}"
+                                   Foreground="#FFFFFF"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Classes="notification-action"
+                                Content="Try again"
+                                Command="{Binding RetryCommand}"
+                                IsVisible="{Binding CanRetry}"
+                                AutomationProperties.Name="Try again"
+                                TabIndex="0" />
+                        <Button Grid.Column="2"
+                                Classes="notification-action"
+                                Content="✕"
+                                Command="{Binding DismissCommand}"
+                                AutomationProperties.Name="Dismiss notification"
+                                TabIndex="0" />
+                    </Grid>
+                </Border>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>
