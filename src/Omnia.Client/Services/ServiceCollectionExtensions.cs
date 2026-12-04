@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<SessionExpiryState>();
         services.AddSingleton<IDeviceIdStore>(_ => new FileDeviceIdStore());
         services.AddSingleton<IAutoSyncSettings>(_ => new FileAutoSyncSettings());
+        services.AddSingleton<IClipCache>(_ => new FileClipCache());
         services.AddHttpClient<IApiClient, ApiClient>(client => client.BaseAddress = options.BaseUri);
         services.AddSingleton<IHubConnectionFactory, HubConnectionFactory>();
         services.AddSingleton<IRealtimeClient, RealtimeClient>();
