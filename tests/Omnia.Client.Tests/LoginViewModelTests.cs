@@ -94,6 +94,33 @@ public sealed class LoginViewModelTests
     }
 
     [Fact]
+    public async Task Submit_WorkspaceNavigationThrows_ShowsErrorInsteadOfCrashing()
+    {
+        var api = new FakeApiClient
+        {
+            LoginResult = new AuthResponse("login-token", "login-refresh", DateTimeOffset.UtcNow.AddMinutes(15), User)
+        };
+        var tokenStore = new FakeTokenStore();
+        var navigation = new FakeNavigationService
+        {
+            // Stands in for anything the workspace path can throw on a device, e.g. a hub
+            // handshake that fails outside the ApiException contract.
+            ThrowOnShowWorkspace = new HttpRequestException("Connection failure")
+        };
+        var viewModel = new LoginViewModel(api, tokenStore, navigation, new SessionExpiryState())
+        {
+            Email = "user@example.com",
+            Password = "password"
+        };
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.False(string.IsNullOrEmpty(viewModel.ErrorMessage));
+        Assert.False(viewModel.IsBusy);
+        Assert.Equal(1, navigation.ShowWorkspaceCalls);
+    }
+
+    [Fact]
     public void ToggleMode_FlipsRegisterModeAndLabels()
     {
         var (viewModel, _, _, _) = Create();

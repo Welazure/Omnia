@@ -56,6 +56,9 @@ Requirements: Android 6.0 (API 23) or newer, ARM64 or x86_64 device/emulator.
    ```
 
    The client rejects plaintext HTTP to non-loopback hosts; use HTTPS outside local development.
+   Android also blocks cleartext by default, so the APK ships a network security config that
+   permits it for `localhost`, `127.0.0.1` and `::1` only — enough for the `adb reverse` demo above,
+   and remote relays still need HTTPS.
 
 Package identity (verified with `aapt dump badging`):
 

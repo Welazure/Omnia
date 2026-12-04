@@ -90,6 +90,32 @@ public sealed class ShellViewModelTests
     }
 
     [Fact]
+    public async Task ShowWorkspaceAsync_SyncStartFails_StillShowsWorkspace()
+    {
+        var (shell, pages, tokenStore, clipSync, _) = Create();
+        tokenStore.Token = "stored-token";
+        clipSync.ThrowOnStart = new ApiException("connection refused");
+
+        await shell.ShowWorkspaceAsync(CancellationToken.None);
+
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+        Assert.Equal(1, clipSync.StartCalls);
+    }
+
+    [Fact]
+    public async Task ShowWorkspaceAsync_SyncStartFails_StillStartsAutoSync()
+    {
+        var monitor = new FakeClipboardMonitor();
+        var (shell, _, tokenStore, clipSync, _) = Create(monitor, ClipboardCapability.Supported);
+        tokenStore.Token = "stored-token";
+        clipSync.ThrowOnStart = new HttpRequestException("offline");
+
+        await shell.ShowWorkspaceAsync(CancellationToken.None);
+
+        Assert.Equal(1, monitor.StartCalls);
+    }
+
+    [Fact]
     public async Task ShowWorkspaceAsync_NoToken_ShowsWorkspaceWithoutStartingSync()
     {
         var (shell, pages, _, clipSync, _) = Create();

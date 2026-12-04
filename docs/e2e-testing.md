@@ -132,30 +132,29 @@ The script:
 7. Writes `artifacts/android/e2e.png` on success and captures `e2e.png`, `e2e-logcat.txt`, and
    `e2e-ui.xml` on failure.
 
-### Current emulator result
+### Emulator result
 
-On the `omnia-test` AVD (Pixel 5, Android 15/API 35, WHPX), the script installs the APK, registers
-an account (`POST /auth/register` → 201), and reaches the workspace, but the app then crashes in
-`ShellViewModel.ShowWorkspaceAsync`:
+On the `omnia-test` AVD (Pixel 5, Android 15/API 35, WHPX) the script registers an account
+(`POST /auth/register` → 201), reaches the workspace, negotiates the SignalR hub
+(`POST /hubs/clips/negotiate` → 200), creates a clip (`POST /clips` → 201), and finds that clip in
+the UI — so the hub event reached the device.
 
-- `RealtimeClient.ConnectAsync` → SignalR negotiate
-- `System.Net.Http.HttpRequestException: Connection failure` in
-  `Xamarin.Android.Net.AndroidMessageHandler.ConnectAsync`
-- `LoginViewModel.SubmitAsync` only catches `ApiException`, so the exception escapes to
-  `AsyncRelayCommand` and the process dies with `FATAL EXCEPTION: main`
+Earlier runs crashed instead. The app targets API 36, and Android blocks cleartext HTTP for apps
+that target API 28+. The Java HTTP stack behind `AndroidMessageHandler` enforces that policy even
+for loopback, while the REST client (`IHttpClientFactory`) uses the managed handler and was
+unaffected, so only the SignalR negotiate failed:
 
-The REST calls (`/auth/register`, `/auth/login`, `/auth/hub-token`) succeed through the same
-`adb reverse tcp:8080 tcp:8080` mapping; only the SignalR negotiate fails. This is an
-application/transport bug, not a harness failure. `artifacts/android/e2e-logcat.txt` contains the
-full stack.
-
-Next step: fix the Android SignalR transport (for example force IPv4/HTTP/1.1 or supply an
-`HttpMessageHandler` that works with the emulator loopback and cleartext policy), then rerun:
-
-```bash
-# API on 127.0.0.1:8080, emulator booted
-bash scripts/e2e-android.sh
+```text
+System.Net.Http.HttpRequestException: Connection failure
+ ---> Java.IO.IOException: Cleartext HTTP traffic to localhost not permitted
+   at com.android.okhttp.HttpHandler$CleartextURLFilter.checkURLPermitted
 ```
+
+`src/Omnia.Client.Android/Resources/xml/network_security_config.xml` now permits cleartext for
+`localhost`, `127.0.0.1` and `::1` only, so the demo APK works over
+`adb reverse tcp:8080 tcp:8080` while every remote host still has to use HTTPS. `RealtimeClient`
+also treats a failed hub handshake as "offline" rather than fatal: the workspace still opens, the
+status line reads `Auto-sync on - offline`, and clips keep flowing over REST.
 
 The script also force-stops and disables `com.google.android.calendar` on the test device; the
 Google APIs image ships a multi-page "What's New" OOBE that steals focus from the app mid-flow.
