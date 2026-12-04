@@ -7,6 +7,8 @@ on:
         description: Version name embedded in the APK
         required: false
         default: 1.0.0
+  push:
+    tags: ['android-build-*']
 
 permissions:
   contents: read
