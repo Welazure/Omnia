@@ -172,25 +172,57 @@ H="${SIZE#*x}"
 
 DENSITY="$(density)"
 DENSITY="${DENSITY:-420}"
-W_DIP=$(( W * 160 / DENSITY ))
-H_DIP=$(( H * 160 / DENSITY ))
 
-# LoginView: 320-DIP StackPanel, Spacing=12, centered vertically.
-# Children: 32pt title (~38 DIP), email box (32), password box (32), submit (32), toggle (32).
-PANEL_DIP=214
-TOP_DIP=$(( (H_DIP - PANEL_DIP) / 2 ))
-EMAIL_Y_PX=$(( (TOP_DIP + 66) * DENSITY / 160 ))
-PASSWORD_Y_PX=$(( (TOP_DIP + 110) * DENSITY / 160 ))
-SUBMIT_Y_PX=$(( (TOP_DIP + 154) * DENSITY / 160 ))
-TOGGLE_Y_PX=$(( (TOP_DIP + 198) * DENSITY / 160 ))
-X_PX=$(( W / 2 ))
+# LoginView (adaptive layout): title, subtitle, email, password, optional inline error text,
+# submit, optional "Try again", then the sign-in/sign-up toggle. Spacing is 12 DIP and the panel is
+# centered vertically inside the Avalonia surface, which excludes the status/navigation bars.
+# The accessibility tree is authoritative; these offsets are only the last-resort fallback.
+PANEL_DIP=248
+EMAIL_OFFSET_DIP=97
+PASSWORD_OFFSET_DIP=143
+SUBMIT_OFFSET_DIP=187
+TOGGLE_OFFSET_DIP=231
+
+# Bounds of the app window (the Avalonia surface): "[l,t][r,b]" on the Frame line.
+app_frame() {
+  "$ADB_CMD" shell dumpsys window windows 2>/dev/null | awk -v pkg="$PACKAGE" '
+    /Window\{/ { is_app = index($0, pkg) > 0; next }
+    is_app && /frame=\[/ {
+      if (match($0, /frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]/)) {
+        b = substr($0, RSTART + 6, RLENGTH - 6)
+        gsub(/[\[\]]/, " ", b)
+        print b
+        exit
+      }
+    }'
+}
+
+read -r FRAME_LEFT FRAME_TOP FRAME_RIGHT FRAME_BOTTOM < <(app_frame) || true
+FRAME_LEFT="${FRAME_LEFT:-0}"
+FRAME_TOP="${FRAME_TOP:-0}"
+FRAME_RIGHT="${FRAME_RIGHT:-$W}"
+FRAME_BOTTOM="${FRAME_BOTTOM:-$H}"
+
+PANEL_PX=$(( PANEL_DIP * DENSITY / 160 ))
+TOP_PX=$(( (FRAME_TOP + FRAME_BOTTOM) / 2 - PANEL_PX / 2 ))
+EMAIL_Y_PX=$(( TOP_PX + EMAIL_OFFSET_DIP * DENSITY / 160 ))
+PASSWORD_Y_PX=$(( TOP_PX + PASSWORD_OFFSET_DIP * DENSITY / 160 ))
+SUBMIT_Y_PX=$(( TOP_PX + SUBMIT_OFFSET_DIP * DENSITY / 160 ))
+TOGGLE_Y_PX=$(( TOP_PX + TOGGLE_OFFSET_DIP * DENSITY / 160 ))
+X_PX=$(( (FRAME_LEFT + FRAME_RIGHT) / 2 ))
 
 # ClipboardView: header (~52 DIP), toggle row, then ClipInput at ~110 DIP from the top.
 CLIP_INPUT_Y_PX=$(( (52 + 4 + 32 + 6 + 16) * DENSITY / 160 ))
 
 dump_ui() {
+  # A failed dump leaves the previous file in place; deleting it first keeps stale nodes from
+  # looking like the current screen.
+  "$ADB_CMD" shell rm -f /sdcard/omnia-e2e.xml >/dev/null 2>&1 || true
   "$ADB_CMD" shell uiautomator dump /sdcard/omnia-e2e.xml >/dev/null 2>&1 || return 1
-  "$ADB_CMD" shell cat /sdcard/omnia-e2e.xml 2>/dev/null || return 1
+  local xml
+  xml="$("$ADB_CMD" shell cat /sdcard/omnia-e2e.xml 2>/dev/null)" || return 1
+  [[ "$xml" == *"<hierarchy"* ]] || return 1
+  printf '%s' "$xml"
 }
 
 # Prints "x y" (pixel center) of the first node whose text/content-desc contains the needle.
@@ -227,16 +259,17 @@ tap_text_or_fallback() {
   fi
 }
 
-# Best-effort confirmation that the login UI is on screen. Avalonia may not expose text nodes to
-# uiautomator; in that case the layout-coordinate fallback below is used.
-if find_node_center "Omnia" >/dev/null 2>&1 || find_node_center "Sign up" >/dev/null 2>&1; then
+# Best-effort confirmation that the login UI is on screen. Avalonia publishes the
+# AutomationProperties.Name values as node text ("Sign in or sign up"), so the accessibility tree is
+# the primary path; the layout coordinates below are only used when the bridge exposes nothing.
+if find_node_center "Sign in or sign up" >/dev/null 2>&1; then
   log "==> Login UI detected through uiautomator."
 else
   log "==> Login UI not exposed by uiautomator; using layout coordinates."
 fi
 
 log "==> Switching to registration mode"
-tap_text_or_fallback "No account" "$TOGGLE_Y_PX"
+tap_text_or_fallback "Switch between sign in and sign up" "$TOGGLE_Y_PX"
 sleep 1
 
 log "==> Filling credentials for $EMAIL"
@@ -246,15 +279,35 @@ tap_text_or_fallback "Password" "$PASSWORD_Y_PX"
 "$ADB_CMD" shell input text "${PASSWORD// /%s}"
 
 log "==> Registering"
-tap_text_or_fallback "Sign up" "$SUBMIT_Y_PX"
+tap_text_or_fallback "Sign in or sign up" "$SUBMIT_Y_PX"
+
+# Login failures render as an inline message above the submit button; detecting them fails fast
+# instead of burning the workspace timeout.
+login_error() {
+  local needle
+  for needle in "Invalid email or password." "That email is already registered." \
+                "Too many sign-in attempts" "Session expired"; do
+    if find_node_center "$needle" >/dev/null 2>&1; then
+      printf '%s' "$needle"
+      return 0
+    fi
+  done
+  return 1
+}
 
 # Wait for the workspace itself. The API login is a secondary confirmation only: the clip step
 # needs the real workspace on screen, and a first-boot OOBE app can steal focus mid-flow.
 wait_for_workspace() {
   local deadline=$((SECONDS + 90))
+  local error
   while (( SECONDS < deadline )); do
-    if find_node_center "Type a clip" >/dev/null 2>&1 || find_node_center "Account" >/dev/null 2>&1; then
+    if find_node_center "Type a clip" >/dev/null 2>&1 \
+      || find_node_center "Auto-sync clipboard" >/dev/null 2>&1 \
+      || find_node_center "Open account" >/dev/null 2>&1; then
       return 0
+    fi
+    if error="$(login_error)"; then
+      fail "registration failed: '$error' (check $ARTIFACT_DIR)."
     fi
     ensure_foreground || true
     sleep 2
