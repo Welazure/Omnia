@@ -14,7 +14,7 @@ account is the sync channel, so there is no room PIN, no pairing step, and nothi
 
 Short text — a URL, an address, a code snippet — is still awkward to move between your own devices. Emailing
 yourself, a chat app, or a cloud note means extra accounts, manual steps, and often a copy that is stale on the
-other device. Existing clipboard-sync tools require pairing codes, run on only one OS, or route everything
+other device. Many existing clipboard-sync tools require pairing codes, run on only one OS, or route everything
 through a vendor's cloud.
 
 ### Target users
