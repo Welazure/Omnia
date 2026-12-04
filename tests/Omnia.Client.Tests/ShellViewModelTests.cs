@@ -73,7 +73,13 @@ public sealed class ShellViewModelTests
         Assert.Equal(1, clipSync.StopCalls);
         Assert.Same(pages.Login, shell.CurrentPage);
 
-        var login = new LoginViewModel(new FakeApiClient(), tokenStore, new FakeNavigationService(), expiry);
+        var login = new LoginViewModel(
+            new FakeApiClient(),
+            tokenStore,
+            new FakeNavigationService(),
+            expiry,
+            new FakeNotificationService(),
+            NullLogger<LoginViewModel>.Instance);
         Assert.Contains("Session expired", login.ErrorMessage);
     }
 
@@ -228,6 +234,62 @@ public sealed class ShellViewModelTests
         Assert.Same(pages.Login, shell.CurrentPage);
     }
 
+    [Fact]
+    public async Task SessionExpired_PublishesAShellNotification()
+    {
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService();
+        var shell = CreateShell(pages, tokenStore, clipSync, new SessionExpiryState(), notifications: notifications);
+
+        await shell.ShowWorkspaceAsync(CancellationToken.None);
+        clipSync.RaiseSessionExpired();
+        await WaitForAsync(() => shell.CurrentPage == pages.Login);
+
+        var notification = Assert.Single(notifications.Notifications);
+        Assert.False(notification.IsError);
+        Assert.Contains("Session expired", notification.Message);
+        Assert.Same(notifications.Notifications, shell.Notifications);
+    }
+
+    [Fact]
+    public async Task ShowWorkspaceAsync_SyncStartFails_PublishesErrorNotificationWithRetry()
+    {
+        var notifications = new FakeNotificationService();
+        var clipSync = new FakeClipSyncService { ThrowOnStart = new HttpRequestException("offline") };
+        var shell = CreateShell(
+            new FakePageFactory(),
+            new FakeTokenStore { Token = "stored-token" },
+            clipSync,
+            new SessionExpiryState(),
+            notifications: notifications);
+
+        await shell.ShowWorkspaceAsync(CancellationToken.None);
+
+        var notification = Assert.Single(notifications.Notifications);
+        Assert.True(notification.IsError);
+        Assert.True(notification.CanRetry);
+    }
+
+    [Fact]
+    public async Task ShowWorkspaceAsync_HubTimeout_StillOpensTheWorkspace()
+    {
+        var notifications = new FakeNotificationService();
+        var clipSync = new FakeClipSyncService { ThrowOnStart = new TaskCanceledException("hub timeout") };
+        var shell = CreateShell(
+            new FakePageFactory(),
+            new FakeTokenStore { Token = "stored-token" },
+            clipSync,
+            new SessionExpiryState(),
+            notifications: notifications);
+
+        await shell.ShowWorkspaceAsync(CancellationToken.None);
+
+        Assert.Single(notifications.Notifications);
+        Assert.NotNull(shell.CurrentPage);
+    }
+
     private static (ShellViewModel Shell, FakePageFactory Pages, FakeTokenStore TokenStore, FakeClipSyncService ClipSync, FakeApiClient Api) Create(
         FakeClipboardMonitor? monitor = null,
         ClipboardCapability capability = ClipboardCapability.Supported,
@@ -248,7 +310,8 @@ public sealed class ShellViewModelTests
         SessionExpiryState sessionExpiry,
         FakeClipboardMonitor? monitor = null,
         ClipboardCapability capability = ClipboardCapability.Supported,
-        FakeApiClient? api = null)
+        FakeApiClient? api = null,
+        FakeNotificationService? notifications = null)
     {
         var coordinator = new ClipboardSyncCoordinator(
             monitor ?? new FakeClipboardMonitor(),
@@ -267,6 +330,7 @@ public sealed class ShellViewModelTests
             coordinator,
             capability,
             sessionExpiry,
+            notifications ?? new FakeNotificationService(),
             new FakeUiDispatcher(),
             NullLogger<ShellViewModel>.Instance);
     }

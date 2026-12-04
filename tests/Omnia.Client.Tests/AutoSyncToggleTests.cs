@@ -35,7 +35,8 @@ public sealed class AutoSyncToggleTests
             new FakeUiDispatcher(),
             settings,
             new FakeRemoteClipNotifier(),
-            new FakeHapticFeedback());
+            new FakeHapticFeedback(),
+            new FakeNotificationService());
 
         Assert.True(settings.IsEnabled);
 

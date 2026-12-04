@@ -53,7 +53,7 @@ public sealed class AccountViewModelTests
         var tokenStore = new FakeTokenStore();
         var clipSync = new FakeClipSyncService();
         var navigation = new FakeNavigationService();
-        var viewModel = new AccountViewModel(api, tokenStore, clipSync, navigation);
+        var viewModel = new AccountViewModel(api, tokenStore, clipSync, navigation, new FakeNotificationService());
         return (viewModel, api, tokenStore, clipSync, navigation);
     }
 }

@@ -27,6 +27,8 @@ public sealed class FakeApiClient : IApiClient
 
     public Exception? ThrowOnLogin { get; set; }
 
+    public Exception? ThrowOnRegister { get; set; }
+
     public Exception? ThrowOnCreate { get; set; }
 
     public Exception? ThrowOnDelete { get; set; }
@@ -75,7 +77,10 @@ public sealed class FakeApiClient : IApiClient
     public Task<AuthResponse?> RegisterAsync(string email, string password, CancellationToken cancellationToken = default)
     {
         RegisterCalls++;
-        return Task.FromResult(RegisterResult);
+
+        return ThrowOnRegister is null
+            ? Task.FromResult(RegisterResult)
+            : Task.FromException<AuthResponse?>(ThrowOnRegister);
     }
 
     public async Task<AuthResponse?> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
