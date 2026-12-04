@@ -73,6 +73,52 @@ public sealed class RealtimeClientTests
     }
 
     [Fact]
+    public async Task ConnectAsync_HubUnreachable_StaysOfflineWithoutThrowing()
+    {
+        var factory = new FakeHubConnectionFactory();
+        // What Android throws when the platform blocks the handshake, and what a desktop gets
+        // when nothing is listening: the app must keep running either way.
+        factory.Adapter.ThrowOnStart = new HttpRequestException(
+            "Connection failure",
+            new IOException("Cleartext HTTP traffic to localhost not permitted"));
+        var client = new RealtimeClient(factory, new FakeApiClient());
+        var expired = false;
+        client.SessionExpired += (_, _) => expired = true;
+
+        await client.ConnectAsync(CancellationToken.None);
+
+        Assert.False(expired);
+        Assert.Equal(ConnectionStatus.Disconnected, client.Status);
+        Assert.False(factory.Adapter.Started);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_Cancelled_Propagates()
+    {
+        var factory = new FakeHubConnectionFactory();
+        factory.Adapter.ThrowOnStart = new OperationCanceledException();
+        var client = new RealtimeClient(factory, new FakeApiClient());
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => client.ConnectAsync(CancellationToken.None));
+
+        Assert.Equal(ConnectionStatus.Disconnected, client.Status);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_AfterFailure_CanRetryAndConnect()
+    {
+        var factory = new FakeHubConnectionFactory();
+        factory.Adapter.ThrowOnStart = new HttpRequestException("offline");
+        var client = new RealtimeClient(factory, new FakeApiClient());
+        await client.ConnectAsync(CancellationToken.None);
+
+        factory.Adapter.ThrowOnStart = null;
+        await client.ConnectAsync(CancellationToken.None);
+
+        Assert.Equal(ConnectionStatus.Connected, client.Status);
+    }
+
+    [Fact]
     public async Task Reconnecting_ReportsReconnecting()
     {
         var factory = new FakeHubConnectionFactory();
