@@ -2,6 +2,8 @@
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Microsoft.Extensions.DependencyInjection;
+using Omnia.Client.Android.Services;
 using Omnia.Client.Services;
 
 namespace Omnia.Client.Android
@@ -17,6 +19,8 @@ namespace Omnia.Client.Android
         {
             // Android clipboard reads are prompt-gated and may fail, so sync is best effort.
             App.ClipboardCapability = ClipboardCapability.BestEffort;
+            App.ConfigurePlatformServices = services =>
+                services.AddSingleton<IHapticFeedback, AndroidHapticFeedback>();
             return base.CustomizeAppBuilder(builder)
             .WithInterFont();
         }

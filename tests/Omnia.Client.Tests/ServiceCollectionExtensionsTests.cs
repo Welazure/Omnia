@@ -104,6 +104,8 @@ public sealed class ServiceCollectionExtensionsTests
         Assert.NotNull(provider.GetRequiredService<ClipboardSyncCoordinator>());
         Assert.NotNull(provider.GetRequiredService<RemoteClipApplier>());
         Assert.NotNull(provider.GetRequiredService<ClipboardDebounceDelay>());
+        Assert.Same(provider.GetRequiredService<RemoteClipApplier>(), provider.GetRequiredService<IRemoteClipNotifier>());
+        Assert.IsType<NoopHapticFeedback>(provider.GetRequiredService<IHapticFeedback>());
     }
 
     [Fact]
