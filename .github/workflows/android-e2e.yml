@@ -1,0 +1,114 @@
+name: android-e2e
+
+# Manual smoke E2E on a real Android emulator. PR CI never depends on an emulator.
+# It builds the APK, starts PostgreSQL + the real API, boots an emulator, and runs
+# scripts/e2e-android.sh. Expect roughly 20-30 minutes on a cold runner.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: omnia
+          POSTGRES_PASSWORD: omnia-e2e-password
+          POSTGRES_DB: omnia
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U omnia -d omnia"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ConnectionStrings__Default: Host=127.0.0.1;Port=5432;Database=omnia;Username=omnia;Password=omnia-e2e-password
+      Jwt__Secret: omnia-android-e2e-8f3c1a7b4d2e8f6c0a5b9d3e7f1c4a8b
+      Jwt__Issuer: omnia
+      Jwt__Audience: omnia-clients
+      Database__MigrateOnStartup: "true"
+      OpenTelemetry__Endpoint: ""
+      ASPNETCORE_URLS: http://127.0.0.1:8080
+      E2E_REQUIRE_DEVICE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          sdkmanager=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Publish APK
+        run: |
+          set -euo pipefail
+          dotnet publish src/Omnia.Client.Android/Omnia.Client.Android.csproj \
+            -c Release -f net10.0-android \
+            -p:AndroidPackageFormat=apk \
+            -p:AndroidSdkDirectory="$ANDROID_SDK_ROOT" \
+            -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:Version="1.0.0" \
+            -p:ApplicationDisplayVersion="1.0.0" \
+            -o artifacts/android
+          apk=$(find artifacts/android -name '*-Signed.apk' | head -1)
+          test -n "$apk" || apk=$(find artifacts/android -name '*.apk' | head -1)
+          test -n "$apk"
+          cp "$apk" artifacts/omnia-android-1.0.0.apk
+
+      - name: Build and start the API
+        run: |
+          set -euo pipefail
+          dotnet build src/Omnia.Api/Omnia.Api.csproj -c Debug
+          nohup dotnet src/Omnia.Api/bin/Debug/net10.0/Omnia.Api.dll > api.log 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8080/ready > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat api.log
+          exit 1
+
+      - name: Run Android smoke E2E
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/e2e-android.sh
+
+      - name: Upload Android E2E artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-e2e
+          path: |
+            artifacts/android/e2e.png
+            artifacts/android/e2e-logcat.txt
+            artifacts/android/e2e-ui.xml
+          if-no-files-found: ignore
