@@ -1,7 +1,8 @@
 # Demo Script — record `demo.mp4`
 
-A ~3–4 minute walkthrough covering every user story. Record your screen (OBS / Windows Game Bar
-`Win+G` / Loom) and save as `demo.mp4` at the repo root.
+A ~3–4 minute walkthrough covering every user story. The presenter records this locally (OBS / Windows Game
+Bar `Win+G` / Loom) and saves the result as `demo.mp4` at the repo root. The repository ships this script and
+the runbook, not a fabricated video.
 
 **Before recording**
 
@@ -20,9 +21,9 @@ A ~3–4 minute walkthrough covering every user story. Record your screen (OBS /
 ## Segment 1 — App runs + tests pass (40s)
 
 - Terminal: `curl -i http://localhost:8080/health` → point at **200 OK**.
-- Terminal: `dotnet test tests/Omnia.Client.Tests` → point at **Passed: 162**.
-- Terminal: `dotnet test tests/Omnia.Api.Tests` → point at **Passed: 103**.
-- Say: *"The backend is up and all unit tests are green — 265 tests total."*
+- Terminal: `dotnet test tests/Omnia.Client.Tests` → point at **Passed: 163**.
+- Terminal: `dotnet test tests/Omnia.Api.Tests` → point at **Passed: 106**.
+- Say: *"The backend is up and all unit tests are green — 269 tests total."*
 
 ## Segment 2 — US-1 register / sign in (30s)
 
@@ -63,12 +64,12 @@ A ~3–4 minute walkthrough covering every user story. Record your screen (OBS /
 ## Segment 7 — closing (15s)
 
 - Say: *"That's MVP v1: account-based real-time clip sharing plus automatic two-way clipboard sync,
-  265 unit tests passing, runnable end-to-end."*
+  269 unit tests passing, runnable end-to-end."*
 
 ---
 
 ### What the recording should visibly contain
-- `200 OK` from `/health` and both test totals (162 and 103).
+- `200 OK` from `/health` and both test totals (163 and 106).
 - Two clients showing the **same** clip list.
 - A paste from the OS clipboard proving Copy works.
 - A new clip appearing with **no manual submit** after Ctrl+C (auto-upload) and **no duplicate**.
