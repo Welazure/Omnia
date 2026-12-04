@@ -7,6 +7,9 @@ namespace Omnia.Client.ViewModels;
 
 public partial class ShellViewModel : ViewModelBase, INavigationService
 {
+    private const string OfflineNotice =
+        "Offline — showing cached clips. Reconnecting when the server is available.";
+
     private readonly IPageFactory pageFactory;
     private readonly ITokenStore tokenStore;
     private readonly IApiClient apiClient;
@@ -81,14 +84,23 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
                     await ExpireSessionAsync(cancellationToken);
                     return;
                 }
-
-                await ShowWorkspaceAsync(cancellationToken);
             }
             catch (ApiException exception)
             {
-                logger.LogWarning(exception, "Restoring the session failed; showing login.");
-                ShowLogin();
+                // An unreachable server is not a revoked session. The token may still be valid, so
+                // keep it and the cached clips and open the workspace offline instead of dropping
+                // the user on the login page with nothing to show. Only a 401/revoked session
+                // (GetMeAsync returning null) expires the session.
+                logger.LogWarning(exception, "Could not verify the session; opening the workspace offline.");
+                notifications.ShowError(OfflineNotice, RetrySyncAsync);
+
+                // The notice above already reports the offline state; the sync attempt below is
+                // expected to fail against the same unreachable server.
+                await OpenWorkspaceAsync(cancellationToken, notifyOnSyncFailure: false);
+                return;
             }
+
+            await ShowWorkspaceAsync(cancellationToken);
         }
         finally
         {
@@ -96,7 +108,10 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
         }
     }
 
-    public async Task ShowWorkspaceAsync(CancellationToken cancellationToken = default)
+    public Task ShowWorkspaceAsync(CancellationToken cancellationToken = default) =>
+        OpenWorkspaceAsync(cancellationToken, notifyOnSyncFailure: true);
+
+    private async Task OpenWorkspaceAsync(CancellationToken cancellationToken, bool notifyOnSyncFailure)
     {
         var token = await tokenStore.GetTokenAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(token))
@@ -111,9 +126,10 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
                 // workspace. This includes the hub's own timeout cancellation, which is not a
                 // user cancellation and used to escape the command and kill the Android process.
                 logger.LogWarning(exception, "Starting clip sync failed; opening the workspace offline.");
-                notifications.ShowError(
-                    "Can't reach the server. Clips will sync when the connection returns.",
-                    RetrySyncAsync);
+                if (notifyOnSyncFailure)
+                {
+                    notifications.ShowError(OfflineNotice, RetrySyncAsync);
+                }
             }
 
             StartAutoSync();

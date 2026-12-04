@@ -33,15 +33,44 @@ public sealed class ShellViewModelTests
     }
 
     [Fact]
-    public async Task Start_ServerUnreachable_FallsBackToLogin()
+    public async Task Start_TransportFailure_OpensWorkspaceOfflineWithNotice()
     {
-        var (shell, pages, tokenStore, _, api) = Create();
-        tokenStore.Token = "stored-token";
-        api.ThrowOnGetMe = new ApiException("server unreachable");
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService();
+        var api = new FakeApiClient { ThrowOnGetMe = new ApiException("server unreachable") };
+        var shell = CreateShell(
+            pages, tokenStore, clipSync, new SessionExpiryState(), api: api, notifications: notifications);
 
         await shell.StartAsync(CancellationToken.None);
 
-        Assert.Same(pages.Login, shell.CurrentPage);
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+        Assert.Equal(1, clipSync.StartCalls);
+        Assert.Equal("stored-token", tokenStore.Token);
+        Assert.Equal(0, clipSync.StopCalls);
+
+        var notification = Assert.Single(notifications.Notifications);
+        Assert.Contains("Offline", notification.Message);
+        Assert.True(notification.CanRetry);
+    }
+
+    [Fact]
+    public async Task Start_TransportFailureAndSyncFailure_KeepsOneOfflineNotice()
+    {
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService { ThrowOnStart = new ApiException("connection refused") };
+        var api = new FakeApiClient { ThrowOnGetMe = new ApiException("server unreachable") };
+        var shell = CreateShell(
+            pages, tokenStore, clipSync, new SessionExpiryState(), api: api, notifications: notifications);
+
+        await shell.StartAsync(CancellationToken.None);
+
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+        Assert.Equal("stored-token", tokenStore.Token);
+        Assert.Single(notifications.Notifications);
     }
 
     [Fact]
