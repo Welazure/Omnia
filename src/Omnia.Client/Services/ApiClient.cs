@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Omnia.Shared.Contracts;
 using Omnia.Shared.Http;
 
@@ -29,8 +30,7 @@ public sealed class ApiClient(
                 return null;
             }
 
-            EnsureSuccess(response);
-            return await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken);
+            return await ReadJsonAsync<AuthResponse>(response, cancellationToken);
         }, cancellationToken);
 
     public Task<AuthResponse?> LoginAsync(string email, string password, CancellationToken cancellationToken = default) =>
@@ -51,97 +51,65 @@ public sealed class ApiClient(
                 throw new ApiException("Too many sign-in attempts. Try again in a few minutes.");
             }
 
-            EnsureSuccess(response);
-            return await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken);
+            return await ReadJsonAsync<AuthResponse>(response, cancellationToken);
         }, cancellationToken);
 
     public Task<UserDto?> GetMeAsync(CancellationToken cancellationToken = default) =>
-        ExecuteAsync(async () =>
-        {
-            using var response = await SendAuthorizedAsync(HttpMethod.Get, ApiRoutes.Me, null, cancellationToken);
-            if (response.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                return null;
-            }
-
-            EnsureSuccess(response);
-            return await response.Content.ReadFromJsonAsync<UserDto>(cancellationToken);
-        }, cancellationToken);
+        ExecuteAsync(
+            () => SendAuthorizedJsonAsync<UserDto>(
+                HttpMethod.Get,
+                ApiRoutes.Me,
+                null,
+                cancellationToken,
+                HttpStatusCode.Unauthorized),
+            cancellationToken);
 
     public Task<ClipPage> GetClipsPageAsync(int limit, string? before, CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () =>
         {
-            using var response = await SendAuthorizedAsync(
+            var page = await SendAuthorizedJsonAsync<ClipPage>(
                 HttpMethod.Get,
                 ApiRoutes.ClipsPage(limit, before),
                 null,
-                cancellationToken);
+                cancellationToken,
+                HttpStatusCode.Unauthorized);
 
-            if (response.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                return new ClipPage([], null);
-            }
-
-            EnsureSuccess(response);
-            return await response.Content.ReadFromJsonAsync<ClipPage>(cancellationToken)
-                ?? new ClipPage([], null);
+            return page ?? new ClipPage([], null);
         }, cancellationToken);
 
     public Task<ClipDto?> CreateClipAsync(string content, CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () =>
         {
             var deviceId = await deviceIdStore.GetDeviceIdAsync(cancellationToken);
-            using var response = await SendAuthorizedAsync(
+            return await SendAuthorizedJsonAsync<ClipDto>(
                 HttpMethod.Post,
                 ApiRoutes.Clips,
                 () => JsonContent.Create(new CreateClipRequest(content, deviceId)),
-                cancellationToken);
-
-            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or
-                HttpStatusCode.RequestEntityTooLarge)
-            {
-                return null;
-            }
-
-            EnsureSuccess(response);
-            return await response.Content.ReadFromJsonAsync<ClipDto>(cancellationToken);
+                cancellationToken,
+                HttpStatusCode.BadRequest,
+                HttpStatusCode.Unauthorized,
+                HttpStatusCode.RequestEntityTooLarge);
         }, cancellationToken);
 
     public Task<bool> DeleteClipAsync(Guid id, CancellationToken cancellationToken = default) =>
-        ExecuteAsync(async () =>
-        {
-            using var response = await SendAuthorizedAsync(
+        ExecuteAsync(
+            () => TrySendAuthorizedAsync(
                 HttpMethod.Delete,
                 ApiRoutes.Clip(id),
-                null,
-                cancellationToken);
-
-            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
-            {
-                return false;
-            }
-
-            EnsureSuccess(response);
-            return true;
-        }, cancellationToken);
+                cancellationToken,
+                HttpStatusCode.NotFound,
+                HttpStatusCode.Unauthorized),
+            cancellationToken);
 
     public Task<HubTokenResponse?> CreateHubTokenAsync(CancellationToken cancellationToken = default) =>
-        ExecuteAsync(async () =>
-        {
-            using var response = await SendAuthorizedAsync(
+        ExecuteAsync(
+            () => SendAuthorizedJsonAsync<HubTokenResponse>(
                 HttpMethod.Get,
                 ApiRoutes.HubToken,
                 null,
-                cancellationToken);
-
-            if (response.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                return null;
-            }
-
-            EnsureSuccess(response);
-            return await response.Content.ReadFromJsonAsync<HubTokenResponse>(cancellationToken);
-        }, cancellationToken);
+                cancellationToken,
+                HttpStatusCode.Unauthorized),
+            cancellationToken);
 
     public async Task LogoutAsync(CancellationToken cancellationToken = default)
     {
@@ -160,6 +128,55 @@ public sealed class ApiClient(
         {
             await tokenStore.ClearTokenAsync(cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Sends an authorized request and deserializes its JSON body. Statuses the caller explicitly
+    /// tolerates (for example 401 when "signed out" is a normal outcome) yield <c>null</c>; every
+    /// other non-success status becomes an <see cref="ApiException"/>.
+    /// </summary>
+    private async Task<T?> SendAuthorizedJsonAsync<T>(
+        HttpMethod method,
+        string route,
+        Func<HttpContent?>? contentFactory,
+        CancellationToken cancellationToken,
+        params HttpStatusCode[] toleratedStatuses)
+        where T : class
+    {
+        using var response = await SendAuthorizedAsync(method, route, contentFactory, cancellationToken);
+        if (Array.IndexOf(toleratedStatuses, response.StatusCode) >= 0)
+        {
+            return null;
+        }
+
+        return await ReadJsonAsync<T>(response, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends an authorized request that has no response body. Returns <c>false</c> for a tolerated
+    /// status and throws <see cref="ApiException"/> for any other failure.
+    /// </summary>
+    private async Task<bool> TrySendAuthorizedAsync(
+        HttpMethod method,
+        string route,
+        CancellationToken cancellationToken,
+        params HttpStatusCode[] toleratedStatuses)
+    {
+        using var response = await SendAuthorizedAsync(method, route, null, cancellationToken);
+        if (Array.IndexOf(toleratedStatuses, response.StatusCode) >= 0)
+        {
+            return false;
+        }
+
+        EnsureSuccess(response);
+        return true;
+    }
+
+    private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+        where T : class
+    {
+        EnsureSuccess(response);
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
     }
 
     private async Task<HttpResponseMessage> SendAuthorizedAsync(
@@ -263,6 +280,10 @@ public sealed class ApiClient(
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
             throw new ApiException("The server did not respond in time.", exception);
+        }
+        catch (JsonException exception)
+        {
+            throw new ApiException("The server returned a response that could not be read.", exception);
         }
     }
 
