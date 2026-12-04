@@ -60,7 +60,7 @@ configured**: neither `src/Omnia.Client.Browser/wwwroot/index.html` nor `deploy/
 | `ClipSyncService.StartAsync` | Loads the cache and raises `ClipsChanged` **before** connecting to the hub and refreshing from REST |
 | `RefreshAsync`, `LoadMoreAsync`, `ClipCreated`, `ClipDeleted` | Saves the current list after the in-memory update; a failed save is logged and never fails the operation |
 | API failure | Cached clips stay in memory and on disk; the existing status/error paths report the offline state |
-| Cold start with a stored token and an unreachable API | The workspace opens **offline** instead of the login page: the token is kept, `ClipSyncService.StartAsync` seeds the cached clips, and a shell notice reads "Offline — showing cached clips. Reconnecting when the server is available." with a retry action. An empty cache still opens the workspace and shows its normal empty or error + retry state |
+| Cold start with a stored token and an unreachable API | The workspace opens **offline** instead of the login page: the token is kept, `ShellViewModel` loads the cache and navigates **before** session validation, then validates `GetMe` in the background. A shell notice reads "Offline — showing cached clips. Reconnecting when the server is available." with a retry action. An empty cache still opens the workspace and shows its normal empty or error + retry state |
 | Cold start with a stored token the server rejects (401) | Treated as a revoked session, not an offline one: the token and cache are cleared and the login page is shown |
 | Sign-out (`StopAsync`) and session expiry | Clears the in-memory list and deletes `clip-cache.dat`, so one account's clips cannot leak into the next |
 | Corrupt or old-schema file | Treated as disposable: deleted on load, empty list returned, startup continues |
@@ -87,6 +87,8 @@ test-level equivalent of an app restart.
 | `ClipSyncServiceTests.StartAsync_WhenApiFails_KeepsCachedClips` | An API failure does not throw away the cache |
 | `ClipSyncServiceTests.StartAsync_WhenRealtimeAndApiFail_KeepsCachedClips` | A hub and REST failure after the cache loads leaves the cached clips available |
 | `ShellViewModelTests.Start_TransportFailure_OpensWorkspaceOfflineWithNotice` | A transport failure on session restore keeps the token and opens the workspace with the offline notice |
+| `ShellViewModelTests.Start_CachedClips_NavigatesBeforeSessionValidationCompletes` | Cached clips navigate immediately; `GetMe` continues in the background |
+| `DesktopUiE2ETests.ColdStart_Offline_ShowsCachedWorkspaceInsteadOfLogin` | Real headless desktop app, seeded token/cache, dead API: cached clip + offline notice, no login page |
 | `ShellViewModelTests.Start_TransportFailureAndSyncFailure_KeepsOneOfflineNotice` | A failed sync after the offline fallback does not duplicate or replace the notice |
 | `ShellViewModelTests.Start_InvalidToken_ClearsTokenAndShowsLogin` | A 401 still expires the session and clears the token |
 | `ClipSyncServiceTests.RefreshAsync_ReplacesListAndSavesCache` | Refresh updates the cache |

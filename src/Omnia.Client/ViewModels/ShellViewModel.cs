@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Omnia.Client.Services;
+using Omnia.Shared.Contracts;
 
 namespace Omnia.Client.ViewModels;
 
@@ -9,6 +10,10 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 {
     private const string OfflineNotice =
         "Offline — showing cached clips. Reconnecting when the server is available.";
+
+    // A black-holed host never answers, and HttpClient's own timeout is minutes long. Startup must
+    // decide between login and the offline workspace long before that.
+    private static readonly TimeSpan SessionValidationTimeout = TimeSpan.FromSeconds(10);
 
     private readonly IPageFactory pageFactory;
     private readonly ITokenStore tokenStore;
@@ -20,6 +25,14 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     private readonly INotificationService notifications;
     private readonly IUiDispatcher dispatcher;
     private readonly ILogger<ShellViewModel> logger;
+
+    // Cache-first startup finishes after the workspace is visible; tests await this instead of
+    // the wall clock. Exceptions are caught inside, so the task never faults.
+    private Task backgroundWork = Task.CompletedTask;
+
+    // A 401 reaches the shell twice (the request result and the client's SessionExpired event);
+    // only the first expiry may notify, stop sync, and navigate.
+    private int expiryHandled;
 
     public ShellViewModel(
         IPageFactory pageFactory,
@@ -65,6 +78,9 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     /// </summary>
     public ObservableCollection<NotificationItem> Notifications => notifications.Notifications;
 
+    /// <summary>The session validation and sync that continue after a cache-first navigation.</summary>
+    internal Task PendingBackgroundWork => Volatile.Read(ref backgroundWork);
+
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -76,31 +92,16 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
                 return;
             }
 
-            try
+            if (await TryLoadCacheAsync(cancellationToken))
             {
-                var user = await apiClient.GetMeAsync(cancellationToken);
-                if (user is null)
-                {
-                    await ExpireSessionAsync(cancellationToken);
-                    return;
-                }
-            }
-            catch (ApiException exception)
-            {
-                // An unreachable server is not a revoked session. The token may still be valid, so
-                // keep it and the cached clips and open the workspace offline instead of dropping
-                // the user on the login page with nothing to show. Only a 401/revoked session
-                // (GetMeAsync returning null) expires the session.
-                logger.LogWarning(exception, "Could not verify the session; opening the workspace offline.");
-                notifications.ShowError(OfflineNotice, RetrySyncAsync);
-
-                // The notice above already reports the offline state; the sync attempt below is
-                // expected to fail against the same unreachable server.
-                await OpenWorkspaceAsync(cancellationToken, notifyOnSyncFailure: false);
+                // The cache is local: render it now, then verify the session and start syncing
+                // without making the workspace wait for GetMe, the hub, or the first page.
+                NavigateToWorkspace();
+                backgroundWork = ContinueCachedSessionAsync(cancellationToken);
                 return;
             }
 
-            await ShowWorkspaceAsync(cancellationToken);
+            await RestoreSessionAsync(cancellationToken);
         }
         finally
         {
@@ -111,31 +112,145 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     public Task ShowWorkspaceAsync(CancellationToken cancellationToken = default) =>
         OpenWorkspaceAsync(cancellationToken, notifyOnSyncFailure: true);
 
+    private async Task<bool> TryLoadCacheAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await clipSyncService.LoadCacheAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!IsCallerCancellation(exception, cancellationToken))
+        {
+            logger.LogWarning(exception, "Loading the clip cache failed; validating the session instead.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Finishes a cache-first startup: a revoked session expires, an unreachable server keeps the
+    /// cached workspace with one offline notice, and a valid session starts sync.
+    /// </summary>
+    private async Task ContinueCachedSessionAsync(CancellationToken cancellationToken)
+    {
+        UserDto? user;
+        try
+        {
+            user = await apiClient.GetMeAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!IsCallerCancellation(exception, cancellationToken))
+        {
+            // An unreachable server is not a revoked session: keep the token and the cached clips.
+            logger.LogWarning(exception, "Could not verify the cached session; staying offline.");
+            notifications.ShowError(OfflineNotice, RetrySyncAsync);
+            return;
+        }
+
+        if (user is null)
+        {
+            // A 401 is proof of a revoked session, unlike an unreachable server.
+            await ExpireSessionAsync(cancellationToken);
+            return;
+        }
+
+        await StartSyncAsync(cancellationToken, notifyOnSyncFailure: true);
+    }
+
+    private async Task RestoreSessionAsync(CancellationToken cancellationToken)
+    {
+        UserDto? user = null;
+        var verified = false;
+
+        try
+        {
+            (verified, user) = await TryGetMeAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!IsCallerCancellation(exception, cancellationToken))
+        {
+            logger.LogWarning(exception, "Could not verify the session; opening the workspace offline.");
+        }
+
+        if (!verified)
+        {
+            // The notice reports the offline state, so the sync attempt that follows must not
+            // report it a second time.
+            notifications.ShowError(OfflineNotice, RetrySyncAsync);
+            NavigateToWorkspace();
+            backgroundWork = StartSyncAsync(cancellationToken, notifyOnSyncFailure: false);
+            return;
+        }
+
+        if (user is null)
+        {
+            await ExpireSessionAsync(cancellationToken);
+            return;
+        }
+
+        await ShowWorkspaceAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Validates the session with a bound so a host that drops packets cannot hold the spinner for
+    /// HttpClient's full timeout. Returns <c>Verified = false</c> when the server never answered.
+    /// </summary>
+    private async Task<(bool Verified, UserDto? User)> TryGetMeAsync(CancellationToken cancellationToken)
+    {
+        var request = apiClient.GetMeAsync(cancellationToken);
+        var timeout = Task.Delay(SessionValidationTimeout, cancellationToken);
+
+        if (await Task.WhenAny(request, timeout) != request)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // The abandoned request may still fault; observe it so it is not unobserved.
+            _ = request.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            return (false, null);
+        }
+
+        return (true, await request);
+    }
+
     private async Task OpenWorkspaceAsync(CancellationToken cancellationToken, bool notifyOnSyncFailure)
     {
         var token = await tokenStore.GetTokenAsync(cancellationToken);
-        if (!string.IsNullOrWhiteSpace(token))
+        if (string.IsNullOrWhiteSpace(token))
         {
-            try
-            {
-                await clipSyncService.StartAsync(cancellationToken);
-            }
-            catch (Exception exception) when (!IsCallerCancellation(exception, cancellationToken))
-            {
-                // Sign-in already succeeded; a hub or first-page failure must not block the
-                // workspace. This includes the hub's own timeout cancellation, which is not a
-                // user cancellation and used to escape the command and kill the Android process.
-                logger.LogWarning(exception, "Starting clip sync failed; opening the workspace offline.");
-                if (notifyOnSyncFailure)
-                {
-                    notifications.ShowError(OfflineNotice, RetrySyncAsync);
-                }
-            }
-
-            StartAutoSync();
+            Navigate(pageFactory.CreateWorkspace());
+            return;
         }
 
+        await StartSyncAsync(cancellationToken, notifyOnSyncFailure);
+        NavigateToWorkspace();
+    }
+
+    private async Task StartSyncAsync(CancellationToken cancellationToken, bool notifyOnSyncFailure)
+    {
+        try
+        {
+            await clipSyncService.StartAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!IsCallerCancellation(exception, cancellationToken))
+        {
+            // Sign-in already succeeded; a hub or first-page failure must not block the
+            // workspace. This includes the hub's own timeout cancellation, which is not a
+            // user cancellation and used to escape the command and kill the Android process.
+            logger.LogWarning(exception, "Starting clip sync failed; opening the workspace offline.");
+            if (notifyOnSyncFailure)
+            {
+                notifications.ShowError(OfflineNotice, RetrySyncAsync);
+            }
+        }
+    }
+
+    private void NavigateToWorkspace()
+    {
+        // A new session may expire again later; the guard only suppresses duplicate expiries.
+        Interlocked.Exchange(ref expiryHandled, 0);
         Navigate(pageFactory.CreateWorkspace());
+        StartAutoSync();
     }
 
     private async Task RetrySyncAsync()
@@ -188,6 +303,13 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 
     private async Task ExpireSessionAsync(CancellationToken cancellationToken)
     {
+        // The same 401 arrives both as GetMeAsync's null result and as the client's
+        // SessionExpired event; only the first expiry may notify, stop sync, and navigate.
+        if (Interlocked.Exchange(ref expiryHandled, 1) == 1)
+        {
+            return;
+        }
+
         sessionExpiry.MarkExpired();
         notifications.ShowInfo("Session expired. Please sign in again.");
 

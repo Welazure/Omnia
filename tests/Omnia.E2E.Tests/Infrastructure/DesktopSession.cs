@@ -8,10 +8,11 @@ internal sealed class DesktopSession : IDisposable
 
     private readonly string apiBaseUrl;
 
-    public DesktopSession(string apiBaseUrl)
+    public DesktopSession(string apiBaseUrl, string? dataDirectory = null)
     {
         this.apiBaseUrl = apiBaseUrl;
-        DataDirectory = Path.Combine(Path.GetTempPath(), "omnia-e2e", Guid.NewGuid().ToString("N"));
+        DataDirectory = dataDirectory
+            ?? Path.Combine(Path.GetTempPath(), "omnia-e2e", Guid.NewGuid().ToString("N"));
         Host = AvaloniaHeadlessHost.Start(apiBaseUrl, DataDirectory);
     }
 

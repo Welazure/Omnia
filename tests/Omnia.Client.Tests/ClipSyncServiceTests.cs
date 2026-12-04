@@ -378,6 +378,45 @@ public sealed class ClipSyncServiceTests
         Assert.Single(service.Clips);
     }
 
+    [Fact]
+    public async Task LoadCacheAsync_RestoresCachedClipsWithoutTouchingTheNetwork()
+    {
+        var cached = Clip("cached");
+        var cache = new FakeClipCache { Stored = [cached] };
+        var api = new FakeApiClient();
+        var realtime = new FakeRealtimeClient();
+        var service = Create(api, realtime, cache);
+        var changed = 0;
+        service.ClipsChanged += (_, _) => changed++;
+
+        var loaded = await service.LoadCacheAsync(CancellationToken.None);
+
+        Assert.True(loaded);
+        Assert.Equal(cached.Id, Assert.Single(service.Clips).Id);
+        Assert.Equal(1, changed);
+        Assert.Equal(0, realtime.ConnectCalls);
+        Assert.Equal(0, api.GetClipsCalls);
+    }
+
+    [Fact]
+    public async Task LoadCacheAsync_EmptyCache_ReturnsFalse()
+    {
+        var service = Create(new FakeApiClient(), new FakeRealtimeClient());
+
+        Assert.False(await service.LoadCacheAsync(CancellationToken.None));
+        Assert.Empty(service.Clips);
+    }
+
+    [Fact]
+    public async Task LoadCacheAsync_UnreadableCache_ReturnsFalseWithoutThrowing()
+    {
+        var cache = new FakeClipCache { ThrowOnLoad = new IOException("corrupt") };
+        var service = Create(new FakeApiClient(), new FakeRealtimeClient(), cache);
+
+        Assert.False(await service.LoadCacheAsync(CancellationToken.None));
+        Assert.Empty(service.Clips);
+    }
+
     private static ClipSyncService Create(FakeApiClient api, FakeRealtimeClient realtime, FakeClipCache? cache = null) =>
         new(api, realtime, cache ?? new FakeClipCache(), NullLogger<ClipSyncService>.Instance);
 

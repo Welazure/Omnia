@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using Omnia.Client.Services;
 using Omnia.Client.Views;
 using Omnia.E2E.Tests.Infrastructure;
+using Omnia.Shared.Contracts;
 
 namespace Omnia.E2E.Tests;
 
@@ -13,6 +15,9 @@ namespace Omnia.E2E.Tests;
 [Collection(E2EEnvironmentCollection.Name)]
 public sealed class DesktopUiE2ETests
 {
+    private const string OfflineNotice =
+        "Offline — showing cached clips. Reconnecting when the server is available.";
+
     private readonly E2EEnvironmentFixture environment;
 
     public DesktopUiE2ETests(E2EEnvironmentFixture environment)
@@ -218,6 +223,39 @@ public sealed class DesktopUiE2ETests
             Assert.NotEmpty(UiDriver.Descendants<LoginView>(window));
             var submit = UiDriver.Button(window, "Sign up");
             Assert.True(submit.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public async Task ColdStart_Offline_ShowsCachedWorkspaceInsteadOfLogin()
+    {
+        var dataDirectory = Path.Combine(Path.GetTempPath(), "omnia-e2e", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataDirectory);
+
+        var content = $"cached-{Guid.NewGuid():N}";
+        await new FileTokenStore(dataDirectory).SaveTokenAsync("e2e-cached-session");
+        await new FileClipCache(dataDirectory).SaveAsync(
+            [new ClipDto(Guid.NewGuid(), content, null, DateTimeOffset.UtcNow)]);
+
+        // Port 1 is closed, so the API is as unreachable as a stopped server. The cached session
+        // must render the workspace before any network call can time out.
+        using var session = new DesktopSession("http://127.0.0.1:1", dataDirectory);
+        var window = session.Host.Window;
+
+        await session.Host.InvokeAsync(async () =>
+        {
+            await UiDriver.WaitForAsync(
+                window,
+                () => HasVisibleText(window, content),
+                $"the cached clip '{content}'");
+
+            await UiDriver.WaitForAsync(
+                window,
+                () => HasNotification(window, OfflineNotice),
+                "the offline notification");
+
+            // A transport failure is not a revoked session: the user stays signed in offline.
+            Assert.Empty(UiDriver.Descendants<LoginView>(window));
         });
     }
 

@@ -58,6 +58,7 @@ public sealed class AvaloniaHeadlessHost : IDisposable
             services.AddSingleton<ITokenStore>(new FileTokenStore(dataDirectory));
             services.AddSingleton<IAutoSyncSettings>(new FileAutoSyncSettings(dataDirectory));
             services.AddSingleton<IDeviceIdStore>(new FileDeviceIdStore(dataDirectory));
+            services.AddSingleton<IClipCache>(new FileClipCache(dataDirectory));
         };
         App.ClipboardCapability = ClipboardCapability.Supported;
 

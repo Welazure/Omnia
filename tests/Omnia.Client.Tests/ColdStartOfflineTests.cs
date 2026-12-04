@@ -71,6 +71,7 @@ public sealed class ColdStartOfflineTests : IDisposable
             NullLogger<ShellViewModel>.Instance);
 
         await shell.StartAsync(CancellationToken.None);
+        await shell.PendingBackgroundWork;
 
         Assert.Same(pages.Workspace, shell.CurrentPage);
         Assert.Equal(cached.Id, Assert.Single(clipSync.Clips).Id);
