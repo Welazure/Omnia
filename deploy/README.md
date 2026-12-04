@@ -23,6 +23,21 @@ Use `deploy/nginx.conf` as a starting point. It:
 The API also emits structured JSON request logs containing the method, path, status, duration, and a hashed
 user id. It never logs query strings, headers, bodies, tokens, or clip content.
 
+## PostgreSQL major-version upgrades
+
+The compose default is `postgres:17` (`POSTGRES_VERSION` can override it). A PostgreSQL 16 data directory cannot
+be opened by 17; the container will restart with `database files are incompatible with server`.
+
+Upgrade path:
+
+1. Set `POSTGRES_VERSION=16`, start the old stack, and take a backup with `deploy/backup.sh`.
+2. `docker compose down` (keep the volume; never `-v`).
+3. Start 17 against a new/empty volume, or run `pg_upgrade`.
+4. Restore the backup with `deploy/restore.sh`, then start `migrate` and `api`.
+
+For a disposable development volume, `docker compose down -v` and a fresh `docker compose up -d` is fine. It
+deletes all users and clips.
+
 ## Backup and restore
 
 RPO: the backup interval (daily by default). RTO: one restore drill, typically minutes for a small instance.
