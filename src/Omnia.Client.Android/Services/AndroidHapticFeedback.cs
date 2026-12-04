@@ -1,3 +1,4 @@
+using System;
 using Android.Content;
 using Android.OS;
 using Omnia.Client.Services;
