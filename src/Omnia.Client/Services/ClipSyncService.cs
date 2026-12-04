@@ -9,6 +9,7 @@ public sealed class ClipSyncService : IClipSyncService
 
     private readonly IApiClient apiClient;
     private readonly IRealtimeClient realtimeClient;
+    private readonly IClipCache clipCache;
     private readonly ILogger<ClipSyncService> logger;
 
     // Serializes list mutation: refreshes run on the caller's thread while clip events fire on SignalR threads.
@@ -16,12 +17,23 @@ public sealed class ClipSyncService : IClipSyncService
     private readonly object gate = new();
     private readonly List<ClipDto> clips = [];
 
-    private string? nextCursor;
+    // Serializes cache writes and snapshots the list inside the gate, so the last write always
+    // reflects the newest state and a slow write can never overwrite a newer one.
+    private readonly SemaphoreSlim persistGate = new(1, 1);
 
-    public ClipSyncService(IApiClient apiClient, IRealtimeClient realtimeClient, ILogger<ClipSyncService> logger)
+    private string? nextCursor;
+    private Task pendingCacheWrite = Task.CompletedTask;
+    private volatile bool signedOut;
+
+    public ClipSyncService(
+        IApiClient apiClient,
+        IRealtimeClient realtimeClient,
+        IClipCache clipCache,
+        ILogger<ClipSyncService> logger)
     {
         this.apiClient = apiClient;
         this.realtimeClient = realtimeClient;
+        this.clipCache = clipCache;
         this.logger = logger;
 
         realtimeClient.ClipCreated += HandleClipCreated;
@@ -62,13 +74,22 @@ public sealed class ClipSyncService : IClipSyncService
 
     public event EventHandler? SessionExpired;
 
+    /// <summary>The most recent cache write or clear, exposed so tests can await the fire-and-forget path.</summary>
+    internal Task PendingCacheWrite => Volatile.Read(ref pendingCacheWrite);
+
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        signedOut = false;
+        await LoadCachedClipsAsync(cancellationToken);
         await realtimeClient.ConnectAsync(cancellationToken);
         await RefreshAsync(cancellationToken);
     }
 
-    public Task StopAsync(CancellationToken cancellationToken = default) => realtimeClient.DisconnectAsync(cancellationToken);
+    public async Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        await realtimeClient.DisconnectAsync(cancellationToken);
+        await ClearCacheAsync(cancellationToken);
+    }
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
@@ -82,6 +103,7 @@ public sealed class ClipSyncService : IClipSyncService
         }
 
         ClipsChanged?.Invoke(this, EventArgs.Empty);
+        await SaveCacheAsync(cancellationToken);
     }
 
     public async Task LoadMoreAsync(CancellationToken cancellationToken = default)
@@ -107,6 +129,7 @@ public sealed class ClipSyncService : IClipSyncService
         }
 
         ClipsChanged?.Invoke(this, EventArgs.Empty);
+        await SaveCacheAsync(cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -121,6 +144,135 @@ public sealed class ClipSyncService : IClipSyncService
         await realtimeClient.DisposeAsync();
     }
 
+    private async Task LoadCachedClipsAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ClipDto> cached;
+        try
+        {
+            cached = await clipCache.LoadAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Loading the clip cache failed; continuing without it.");
+            return;
+        }
+
+        if (cached.Count == 0)
+        {
+            return;
+        }
+
+        lock (gate)
+        {
+            // A re-entered workspace already holds the live list; the cache only seeds an empty one.
+            if (clips.Count > 0)
+            {
+                return;
+            }
+
+            clips.AddRange(cached);
+        }
+
+        ClipsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private Task SaveCacheAsync(CancellationToken cancellationToken)
+    {
+        var task = SaveCacheCoreAsync(cancellationToken);
+        Volatile.Write(ref pendingCacheWrite, task);
+        return task;
+    }
+
+    private async Task SaveCacheCoreAsync(CancellationToken cancellationToken)
+    {
+        if (signedOut)
+        {
+            return;
+        }
+
+        try
+        {
+            await persistGate.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (signedOut)
+            {
+                return;
+            }
+
+            // Snapshot under the persist gate: whatever was queued last writes the newest list.
+            var snapshot = Clips;
+            if (snapshot.Count == 0)
+            {
+                await clipCache.ClearAsync(cancellationToken);
+                return;
+            }
+
+            await clipCache.SaveAsync(snapshot, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // A canceled caller must not fail a refresh that already succeeded.
+        }
+        catch (Exception exception)
+        {
+            // The cache is an optimization; an unwritable disk must not fail a refresh or event.
+            logger.LogWarning(exception, "Saving the clip cache failed.");
+        }
+        finally
+        {
+            persistGate.Release();
+        }
+    }
+
+    private Task ClearCacheAsync(CancellationToken cancellationToken)
+    {
+        var task = ClearCacheCoreAsync(cancellationToken);
+        Volatile.Write(ref pendingCacheWrite, task);
+        return task;
+    }
+
+    private async Task ClearCacheCoreAsync(CancellationToken cancellationToken)
+    {
+        signedOut = true;
+
+        lock (gate)
+        {
+            clips.Clear();
+            nextCursor = null;
+        }
+
+        ClipsChanged?.Invoke(this, EventArgs.Empty);
+
+        try
+        {
+            await persistGate.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        try
+        {
+            await clipCache.ClearAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Clearing the clip cache failed.");
+        }
+        finally
+        {
+            persistGate.Release();
+        }
+    }
+
     private void HandleClipCreated(object? sender, ClipDto clip)
     {
         lock (gate)
@@ -129,6 +281,7 @@ public sealed class ClipSyncService : IClipSyncService
         }
 
         ClipsChanged?.Invoke(this, EventArgs.Empty);
+        _ = SaveCacheAsync(CancellationToken.None);
     }
 
     private void HandleClipDeleted(object? sender, Guid id)
@@ -139,6 +292,7 @@ public sealed class ClipSyncService : IClipSyncService
         }
 
         ClipsChanged?.Invoke(this, EventArgs.Empty);
+        _ = SaveCacheAsync(CancellationToken.None);
     }
 
     private void HandleReconnected(object? sender, EventArgs e) => _ = ReconcileAsync();
@@ -161,5 +315,11 @@ public sealed class ClipSyncService : IClipSyncService
         StatusChanged?.Invoke(this, status);
     }
 
-    private void HandleSessionExpired(object? sender, EventArgs e) => SessionExpired?.Invoke(this, EventArgs.Empty);
+    private void HandleSessionExpired(object? sender, EventArgs e)
+    {
+        // The shell also stops the service, but clearing here means a delayed navigation cannot
+        // leave the previous account's clips on disk.
+        _ = ClearCacheAsync(CancellationToken.None);
+        SessionExpired?.Invoke(this, EventArgs.Empty);
+    }
 }
