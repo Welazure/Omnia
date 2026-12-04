@@ -63,8 +63,8 @@ through a vendor's cloud.
 - A fresh clone builds, runs, and passes the client, API, and desktop E2E suites using only the documented steps.
 - Automatic sync uploads each change once, applies remote clips, and produces no echo loop; pausing stops both
   directions.
-- Every security control names its test and its residual risk
-  ([docs/security-review.md](docs/security-review.md), [docs/risk-register.md](docs/risk-register.md)).
+- Every security control names its test in [docs/security-review.md](docs/security-review.md), and the three
+  exposure areas are tracked in [docs/risk-register.md](docs/risk-register.md).
 - An operator can self-host from this README and confirm readiness at `/ready`.
 
 ## Stack
