@@ -319,6 +319,159 @@ public sealed class ShellViewModelTests
         Assert.NotNull(shell.CurrentPage);
     }
 
+    [Fact]
+    public async Task Start_CachedClips_NavigatesBeforeSessionValidationCompletes()
+    {
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService { CachedClips = [Clip("cached")] };
+        var api = new FakeApiClient();
+        var gate = new TaskCompletionSource<UserDto?>();
+        api.GetMeGate = gate;
+        api.MeResult = new UserDto(Guid.NewGuid(), "user@example.com");
+        var shell = CreateShell(
+            pages, tokenStore, clipSync, new SessionExpiryState(), api: api, notifications: notifications);
+
+        await shell.StartAsync(CancellationToken.None);
+
+        // Navigation happened from the local cache; validation is still in flight.
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+        Assert.False(shell.IsInitializing);
+        Assert.Equal(1, clipSync.LoadCacheCalls);
+        Assert.Equal(1, api.GetMeCalls);
+        Assert.False(gate.Task.IsCompleted);
+        Assert.Equal(0, clipSync.StartCalls);
+
+        gate.SetResult(api.MeResult);
+        await shell.PendingBackgroundWork;
+
+        Assert.Equal(1, clipSync.StartCalls);
+        Assert.Empty(notifications.Notifications);
+    }
+
+    [Fact]
+    public async Task Start_CachedClips_BackgroundRevocation_ExpiresTheSession()
+    {
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService { CachedClips = [Clip("cached")] };
+        var api = new FakeApiClient { MeResult = null };
+        var shell = CreateShell(
+            pages, tokenStore, clipSync, new SessionExpiryState(), api: api, notifications: notifications);
+
+        await shell.StartAsync(CancellationToken.None);
+
+        // With synchronous fakes the validation may finish before StartAsync returns; what matters
+        // is that the session is expired once the background work completes.
+        await shell.PendingBackgroundWork;
+
+        Assert.Same(pages.Login, shell.CurrentPage);
+        Assert.Null(tokenStore.Token);
+        Assert.Equal(1, clipSync.StopCalls);
+        Assert.Equal(0, clipSync.StartCalls);
+        var notification = Assert.Single(notifications.Notifications);
+        Assert.Contains("Session expired", notification.Message);
+    }
+
+    [Fact]
+    public async Task Start_CachedClips_BackgroundTransportFailure_KeepsTheWorkspaceAndOneNotice()
+    {
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService
+        {
+            CachedClips = [Clip("cached")],
+            ThrowOnStart = new ApiException("connection refused")
+        };
+        var api = new FakeApiClient { ThrowOnGetMe = new ApiException("server unreachable") };
+        var shell = CreateShell(
+            pages, tokenStore, clipSync, new SessionExpiryState(), api: api, notifications: notifications);
+
+        await shell.StartAsync(CancellationToken.None);
+        await shell.PendingBackgroundWork;
+
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+        Assert.Equal("stored-token", tokenStore.Token);
+        Assert.Equal(0, clipSync.StopCalls);
+
+        // The offline notice already reports the failure; sync must not add a second one.
+        Assert.Equal(0, clipSync.StartCalls);
+        var notification = Assert.Single(notifications.Notifications);
+        Assert.Contains("Offline", notification.Message);
+        Assert.True(notification.CanRetry);
+    }
+
+    [Fact]
+    public async Task Start_CachedClips_SyncFailureAfterValidation_ShowsOneOfflineNotice()
+    {
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService
+        {
+            CachedClips = [Clip("cached")],
+            ThrowOnStart = new ApiException("hub unreachable")
+        };
+        var api = new FakeApiClient { MeResult = new UserDto(Guid.NewGuid(), "user@example.com") };
+        var shell = CreateShell(
+            pages, tokenStore, clipSync, new SessionExpiryState(), api: api, notifications: notifications);
+
+        await shell.StartAsync(CancellationToken.None);
+        await shell.PendingBackgroundWork;
+
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+        var notification = Assert.Single(notifications.Notifications);
+        Assert.Contains("Offline", notification.Message);
+    }
+
+    [Fact]
+    public async Task Start_NoCache_ValidatesTheSessionBeforeNavigating()
+    {
+        var (shell, pages, tokenStore, clipSync, api) = Create();
+        tokenStore.Token = "stored-token";
+        var gate = new TaskCompletionSource<UserDto?>();
+        api.GetMeGate = gate;
+        api.MeResult = new UserDto(Guid.NewGuid(), "user@example.com");
+
+        var start = shell.StartAsync(CancellationToken.None);
+
+        Assert.Equal(1, clipSync.LoadCacheCalls);
+        Assert.Equal(1, api.GetMeCalls);
+        Assert.True(shell.IsInitializing);
+        Assert.Null(shell.CurrentPage);
+
+        gate.SetResult(api.MeResult);
+        await start;
+
+        Assert.False(shell.IsInitializing);
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+        Assert.Equal(1, clipSync.StartCalls);
+    }
+
+    [Fact]
+    public async Task SessionExpired_ReportedTwice_NotifiesOnceAndSignsOutOnce()
+    {
+        var notifications = new FakeNotificationService();
+        var pages = new FakePageFactory();
+        var tokenStore = new FakeTokenStore { Token = "stored-token" };
+        var clipSync = new FakeClipSyncService();
+        var shell = CreateShell(
+            pages, tokenStore, clipSync, new SessionExpiryState(), notifications: notifications);
+
+        await shell.ShowWorkspaceAsync(CancellationToken.None);
+
+        // A 401 reaches the shell both as the request result and as the client event.
+        clipSync.RaiseSessionExpired();
+        clipSync.RaiseSessionExpired();
+
+        Assert.Same(pages.Login, shell.CurrentPage);
+        Assert.Single(notifications.Notifications);
+        Assert.Equal(1, clipSync.StopCalls);
+    }
+
     private static (ShellViewModel Shell, FakePageFactory Pages, FakeTokenStore TokenStore, FakeClipSyncService ClipSync, FakeApiClient Api) Create(
         FakeClipboardMonitor? monitor = null,
         ClipboardCapability capability = ClipboardCapability.Supported,
@@ -363,6 +516,8 @@ public sealed class ShellViewModelTests
             new FakeUiDispatcher(),
             NullLogger<ShellViewModel>.Instance);
     }
+
+    private static ClipDto Clip(string content) => new(Guid.NewGuid(), content, null, DateTimeOffset.UtcNow);
 
     private static async Task WaitForAsync(Func<bool> condition)
     {

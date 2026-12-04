@@ -77,6 +77,12 @@ public sealed class ClipSyncService : IClipSyncService
     /// <summary>The most recent cache write or clear, exposed so tests can await the fire-and-forget path.</summary>
     internal Task PendingCacheWrite => Volatile.Read(ref pendingCacheWrite);
 
+    public async Task<bool> LoadCacheAsync(CancellationToken cancellationToken = default)
+    {
+        await LoadCachedClipsAsync(cancellationToken);
+        return Clips.Count > 0;
+    }
+
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         signedOut = false;

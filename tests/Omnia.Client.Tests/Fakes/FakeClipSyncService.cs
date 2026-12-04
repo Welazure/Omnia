@@ -21,6 +21,11 @@ public sealed class FakeClipSyncService : IClipSyncService
 
     public bool HasMore { get; set; }
 
+    /// <summary>Clips <see cref="LoadCacheAsync"/> restores; empty means there is no cache.</summary>
+    public IReadOnlyList<ClipDto> CachedClips { get; set; } = [];
+
+    public int LoadCacheCalls { get; private set; }
+
     public event EventHandler? ClipsChanged;
 
     public event EventHandler<ConnectionStatus>? StatusChanged;
@@ -40,6 +45,20 @@ public sealed class FakeClipSyncService : IClipSyncService
     public Exception? ThrowOnRefresh { get; set; }
 
     public TaskCompletionSource? RefreshGate { get; set; }
+
+    public Task<bool> LoadCacheAsync(CancellationToken cancellationToken = default)
+    {
+        LoadCacheCalls++;
+
+        if (CachedClips.Count == 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        Clips = CachedClips;
+        ClipsChanged?.Invoke(this, EventArgs.Empty);
+        return Task.FromResult(true);
+    }
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
