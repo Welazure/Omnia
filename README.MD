@@ -212,8 +212,9 @@ Omnia.slnx
 ## How It Works
 
 1. **Sign in** — the client posts credentials to `/auth/login` and stores a 15-minute access token plus a rotating
-   refresh token. The refresh token is persisted encrypted (DPAPI on Windows, AES-GCM elsewhere) and never in
-   browser `localStorage`.
+   refresh token. On desktop both are persisted encrypted (DPAPI on Windows, AES-GCM with a per-user `0600` key
+   elsewhere). The browser keeps them in plaintext `sessionStorage` — script-readable, not encrypted, never
+   `localStorage` — so the mitigations there are short lifetimes, refresh rotation, and revocation.
 2. **Connect** — the client exchanges the access token for a 60-second hub token and opens a SignalR connection to
    `/hubs/clips`. Reconnects fetch a fresh hub token instead of reusing the long-lived one.
 3. **Sync** — typing a clip sends `POST /clips`; the server saves it and broadcasts `OnClipCreated` to every device
@@ -237,6 +238,7 @@ Omnia.slnx
 | Security policy / private reporting | [SECURITY.md](SECURITY.md) |
 | Safe logs and remediation | [docs/incident-log-examples.md](docs/incident-log-examples.md) |
 | Folder architecture rationale (v1.1) | [docs/architecture-rationale.md](docs/architecture-rationale.md) |
+| P5 local-data decision (no local CRUD; what persists) | [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md) |
 | Closed deployment issues and evidence | [docs/deployment-issues.md](docs/deployment-issues.md) |
 | Fresh-clone build/test/run evidence | [docs/verification.md](docs/verification.md) |
 | Operations runbook | [deploy/README.md](deploy/README.md) |

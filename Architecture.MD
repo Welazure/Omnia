@@ -129,7 +129,8 @@ Rules:
 - REST endpoints are protected with `[Authorize]` and the JWT bearer handler; token type and audience are checked
   against the endpoint so a hub token cannot call REST and an access token cannot open the hub.
 - `ITokenStore` persists the session. Desktop encrypts it with DPAPI (Windows) or AES-GCM with a per-user 0600 key
-  file (other platforms); the browser uses `sessionStorage`, never `localStorage`.
+  file (other platforms); the browser uses plaintext `sessionStorage` (script-readable, not encrypted), never
+  `localStorage`.
 
 
 ## REST API Surface
@@ -186,7 +187,7 @@ Client services:
 | `IApiClient`     | Typed `HttpClient`: register, login, get/create/delete clips          |
 | `IRealtimeClient`| Wraps `HubConnection`: connect with token, raise clip events           |
 | `IClipboardService` | Reads/sets text on the OS clipboard (platform-specific implementation) |
-| `ITokenStore`    | Persists the access + refresh session (encrypted at rest)              |
+| `ITokenStore`    | Persists the access + refresh session: DPAPI/AES-GCM on desktop, plaintext `sessionStorage` in the browser |
 | `IClipboardMonitor` | Polls the OS clipboard and raises a change event for external edits  |
 | `ClipboardWriteGuard` | Marks a value Omnia wrote so the monitor never re-raises it        |
 | `ClipboardSyncCoordinator` | Debounces local changes and uploads them when enabled             |
@@ -252,7 +253,8 @@ external change, and the server skips a clip identical to the account's newest o
   pagination/quota/retention, hub authorization/broadcasts, log redaction, and CORS.
 - Service-layer unit tests cover auth (register/login, duplicate email, bad password) and clip CRUD scoping.
 - `Omnia.Client.Tests` runs against fakes only: ViewModels, API/refresh behavior, sync coordination, echo
-  suppression, encrypted token storage, HTTPS validation, pagination, and session expiry.
+  suppression, token persistence (DPAPI/AES-GCM on desktop; plaintext `sessionStorage` in the browser), HTTPS
+  validation, pagination, and session expiry.
 - `docs/architecture-rationale.md` explains the folder boundaries; `docs/security-review.md` records the security
   evidence; `docs/deployment-issues.md` maps closed deployment issues to code and tests.
 
