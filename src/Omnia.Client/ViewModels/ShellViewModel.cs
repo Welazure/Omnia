@@ -77,7 +77,17 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
         var token = await tokenStore.GetTokenAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(token))
         {
-            await clipSyncService.StartAsync(cancellationToken);
+            try
+            {
+                await clipSyncService.StartAsync(cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // Sign-in already succeeded; a hub or first-page failure must not block the
+                // workspace. The clipboard page reports the offline status and retries over REST.
+                logger.LogWarning(exception, "Starting clip sync failed; opening the workspace offline.");
+            }
+
             StartAutoSync();
         }
 
