@@ -237,6 +237,7 @@ Omnia.slnx
 | Safe logs and remediation | [docs/incident-log-examples.md](docs/incident-log-examples.md) |
 | Folder architecture rationale (v1.1) | [docs/architecture-rationale.md](docs/architecture-rationale.md) |
 | Closed deployment issues and evidence | [docs/deployment-issues.md](docs/deployment-issues.md) |
+| Fresh-clone build/test/run evidence | [docs/verification.md](docs/verification.md) |
 | Operations runbook | [deploy/README.md](deploy/README.md) |
 
 ## Troubleshooting
