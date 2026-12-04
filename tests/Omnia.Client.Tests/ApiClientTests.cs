@@ -1,12 +1,24 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using Omnia.Client.Services;
 using Omnia.Client.Tests.Fakes;
 using Omnia.Shared.Contracts;
 
 namespace Omnia.Client.Tests;
 
+// P6 contract matrix. Every row names the test that pins that behavior:
+//   1. Model valid .... ClipLimitsTests.IsWithinLimit_AtByteBoundary_IsValid
+//   2. Model invalid .. ClipLimitsTests.IsWithinLimit_OneByteOverLimit_IsInvalid,
+//                       ApiOptionsTests.Validate_RejectedUrls_Throw
+//   3. API success .... RegisterAsync_Success_ReturnsAuthResponse, GetClipsAsync_ReturnsDeserializedClips
+//   4. Empty data ..... GetClipsPageAsync_EmptyPage_ReturnsEmptyCollection
+//   5. HTTP failure ... GetClipsAsync_ServerError_ThrowsApiExceptionWithStatus,
+//                       GetMeAsync_Forbidden_ThrowsApiException
+//   6. Malformed JSON . GetMeAsync_MalformedJson_ThrowsApiException,
+//                       RegisterAsync_MalformedJson_ThrowsApiException
 public sealed class ApiClientTests
 {
     private static readonly UserDto User = new(Guid.NewGuid(), "user@example.com");
@@ -79,6 +91,29 @@ public sealed class ApiClientTests
     }
 
     [Fact]
+    public async Task GetMeAsync_Forbidden_ThrowsApiException()
+    {
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.Forbidden));
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => client.GetMeAsync(CancellationToken.None));
+
+        Assert.Contains("403", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetMeAsync_MalformedJson_ThrowsApiException()
+    {
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{not-json", Encoding.UTF8, "application/json")
+        });
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => client.GetMeAsync(CancellationToken.None));
+
+        Assert.IsType<JsonException>(exception.InnerException);
+    }
+
+    [Fact]
     public async Task GetClipsAsync_SendsStoredBearerToken()
     {
         var tokenStore = new FakeTokenStore { Token = "stored-token" };
@@ -113,6 +148,20 @@ public sealed class ApiClientTests
     }
 
     [Fact]
+    public async Task GetClipsPageAsync_EmptyPage_ReturnsEmptyCollection()
+    {
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new ClipPage([], null))
+        });
+
+        var page = await client.GetClipsPageAsync(50, null, CancellationToken.None);
+
+        Assert.Empty(page.Clips);
+        Assert.Null(page.NextCursor);
+    }
+
+    [Fact]
     public async Task CreateClipAsync_Created_ReturnsClip()
     {
         var clip = new ClipDto(Guid.NewGuid(), "hello", null, DateTimeOffset.UtcNow);
@@ -125,6 +174,14 @@ public sealed class ApiClientTests
 
         Assert.NotNull(result);
         Assert.Equal(clip.Id, result.Id);
+    }
+
+    [Fact]
+    public async Task CreateClipAsync_RequestEntityTooLarge_ReturnsNull()
+    {
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge));
+
+        Assert.Null(await client.CreateClipAsync("too big", CancellationToken.None));
     }
 
     [Fact]
@@ -176,6 +233,20 @@ public sealed class ApiClientTests
     }
 
     [Fact]
+    public async Task RegisterAsync_MalformedJson_ThrowsApiException()
+    {
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.Created)
+        {
+            Content = new StringContent("not-json", Encoding.UTF8, "application/json")
+        });
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            () => client.RegisterAsync("user@example.com", "password", CancellationToken.None));
+
+        Assert.IsType<JsonException>(exception.InnerException);
+    }
+
+    [Fact]
     public async Task LoginAsync_ServerError_ThrowsApiException()
     {
         var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
@@ -195,11 +266,14 @@ public sealed class ApiClientTests
     }
 
     [Fact]
-    public async Task GetClipsAsync_ServerError_ThrowsApiException()
+    public async Task GetClipsAsync_ServerError_ThrowsApiExceptionWithStatus()
     {
-        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        var client = CreateClient(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
 
-        await Assert.ThrowsAsync<ApiException>(() => client.GetClipsPageAsync(50, null, CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            () => client.GetClipsPageAsync(50, null, CancellationToken.None));
+
+        Assert.Contains("500", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
