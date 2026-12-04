@@ -9,8 +9,9 @@ namespace Omnia.Client.Browser.Services;
 
 /// <summary>
 /// Browser session storage. Deliberately not localStorage: a bearer token there survives tab close
-/// and is readable by any script on the origin. sessionStorage is still script-readable, so the
-/// real mitigations are the short access-token lifetime, refresh rotation, and CSP.
+/// and is readable by any script on the origin. sessionStorage is still plaintext and script-readable
+/// (not encrypted), so the mitigations are the short access-token lifetime and refresh rotation; a
+/// strict CSP is a recommended hardening step and is not currently configured.
 /// </summary>
 public sealed partial class BrowserTokenStore : ITokenStore
 {

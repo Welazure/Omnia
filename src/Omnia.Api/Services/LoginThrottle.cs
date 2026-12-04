@@ -28,7 +28,13 @@ public sealed class LoginThrottle(IMemoryCache cache)
 
     public void RecordFailure(string normalizedEmail)
     {
-        var attempts = cache.GetOrCreate(Key(normalizedEmail), _ => new Attempts());
+        var attempts = cache.GetOrCreate(Key(normalizedEmail), entry =>
+        {
+            // Do not let a flood of unique emails grow the cache forever. Twice the lockout
+            // window keeps a live lockout intact while allowing idle entries to be evicted.
+            entry.AbsoluteExpirationRelativeToNow = Window * 2;
+            return new Attempts();
+        });
         attempts!.RecordFailure(DateTimeOffset.UtcNow);
     }
 

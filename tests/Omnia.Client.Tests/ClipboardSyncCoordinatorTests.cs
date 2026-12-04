@@ -150,6 +150,29 @@ public sealed class ClipboardSyncCoordinatorTests
     }
 
     [Fact]
+    public async Task ClipboardSyncCoordinator_UploadFailure_AllowsTheSameValueToRetry()
+    {
+        var monitor = new FakeClipboardMonitor();
+        var api = new FakeApiClient { ThrowOnCreate = new ApiException("boom") };
+        var delay = new FakeClipboardDebounceDelay();
+        await using var coordinator = Build(monitor, new FakeAutoSyncSettings(), new FakeTokenStore { Token = "token" }, ConnectedRealtime(), api, delay);
+
+        await Task.Run(() => monitor.RaiseClipboardTextChanged("hello"));
+        delay.Release();
+        await api.WaitForCreateAsync().WaitAsync(Timeout);
+        await SettleAsync();
+        Assert.Equal(1, api.CreateCalls);
+
+        // The failed upload must not suppress a later attempt of the same clipboard value.
+        api.ThrowOnCreate = null;
+        await Task.Run(() => monitor.RaiseClipboardTextChanged("hello"));
+        delay.Release();
+        await WaitUntilAsync(() => api.CreateCalls == 2);
+
+        Assert.Equal(2, api.CreateCalls);
+    }
+
+    [Fact]
     public async Task ClipboardSyncCoordinator_Start_StartsTheMonitor()
     {
         var monitor = new FakeClipboardMonitor();
@@ -222,5 +245,16 @@ public sealed class ClipboardSyncCoordinatorTests
         {
             await Task.Yield();
         }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + Timeout;
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition());
     }
 }

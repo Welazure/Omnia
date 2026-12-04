@@ -11,7 +11,7 @@ account is the sync channel, so there is no room PIN, no pairing step, and nothi
 ## Stack
 
 - **Backend:** ASP.NET Core Web API (.NET 10)
-- **Database:** PostgreSQL 16 with Entity Framework Core
+- **Database:** PostgreSQL 17 with Entity Framework Core
 - **Realtime:** ASP.NET Core SignalR
 - **Auth:** Email + password with JWT bearer tokens
 - **Client:** Avalonia UI 12 (Desktop, Android, iOS, Browser/WASM)
@@ -202,16 +202,19 @@ Omnia.slnx
 │  ├─ Omnia.Client.Android/  # Avalonia Android head
 │  ├─ Omnia.Client.iOS/      # Avalonia iOS head
 │  └─ Omnia.Client.Browser/  # Avalonia WebAssembly head
-└─ tests/
-   ├─ Omnia.Api.Tests/       # xUnit API integration/unit tests (Testcontainers)
-   └─ Omnia.Client.Tests/    # xUnit client tests (fakes, no network)
+├─ tests/
+│  ├─ Omnia.Api.Tests/       # xUnit API integration/unit tests (Testcontainers)
+│  └─ Omnia.Client.Tests/    # xUnit client tests (fakes, no network)
+├─ deploy/                   # nginx, backup/restore, alerts, dashboard
+└─ docs/                     # security, incident, architecture, verification
 ```
 
 ## How It Works
 
 1. **Sign in** — the client posts credentials to `/auth/login` and stores a 15-minute access token plus a rotating
-   refresh token. The refresh token is persisted encrypted (DPAPI on Windows, AES-GCM elsewhere) and never in
-   browser `localStorage`.
+   refresh token. On desktop both are persisted encrypted (DPAPI on Windows, AES-GCM with a per-user `0600` key
+   elsewhere). The browser keeps them in plaintext `sessionStorage` — script-readable, not encrypted, never
+   `localStorage` — so the mitigations there are short lifetimes, refresh rotation, and revocation.
 2. **Connect** — the client exchanges the access token for a 60-second hub token and opens a SignalR connection to
    `/hubs/clips`. Reconnects fetch a fresh hub token instead of reusing the long-lived one.
 3. **Sync** — typing a clip sends `POST /clips`; the server saves it and broadcasts `OnClipCreated` to every device
@@ -222,6 +225,23 @@ Omnia.slnx
 5. **Recover** — if the connection drops, the client shows Reconnecting, retries, and re-fetches the first page of
    `GET /clips?limit=50` once it is back online. Older pages are loaded on demand. An expired or revoked session
    clears the stored credentials and returns to the login screen with a "Session expired" notice.
+
+## Delivery Evidence
+
+| Artifact | Location |
+|---|---|
+| Runbook (fresh clone, build, run, test, backup) | [HowToRun.md](HowToRun.md) |
+| MVP user stories and test status | [checklist_mvp.md](checklist_mvp.md) |
+| Demo walkthrough script | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) |
+| Demo video | Record locally with the script; save as `demo.mp4` at the repo root |
+| Security verification | [docs/security-review.md](docs/security-review.md) |
+| Security policy / private reporting | [SECURITY.md](SECURITY.md) |
+| Safe logs and remediation | [docs/incident-log-examples.md](docs/incident-log-examples.md) |
+| Folder architecture rationale (v1.1) | [docs/architecture-rationale.md](docs/architecture-rationale.md) |
+| P5 local-data decision (no local CRUD; what persists) | [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md) |
+| Closed deployment issues and evidence | [docs/deployment-issues.md](docs/deployment-issues.md) |
+| Fresh-clone build/test/run evidence | [docs/verification.md](docs/verification.md) |
+| Operations runbook | [deploy/README.md](deploy/README.md) |
 
 ## Troubleshooting
 
