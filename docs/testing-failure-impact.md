@@ -34,7 +34,7 @@ regression, and vice versa. Both PR jobs must be green.
 Example: after changing clipboard debounce behavior, this test fails:
 
 ```text
-Failed Omnia.Client.Tests.ClipboardSyncCoordinatorTests.RapidSuccessiveChanges_CoalesceToFinalValue
+Failed Omnia.Client.Tests.ClipboardSyncCoordinatorTests.ClipboardSyncCoordinator_RapidSuccessiveChanges_CoalesceToFinalValue
   Assert.Equal() Failure: Values differ
   Expected: 1
   Actual:   2
