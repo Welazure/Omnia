@@ -140,11 +140,14 @@ Only files that assert business rules are listed; all pass.
 ## P5 local-data decision
 
 P5's literal local CRUD is **not applicable**: clips are server-authoritative and immutable, and
-SignalR only broadcasts after PostgreSQL persistence. Local storage holds only the session token
-(DPAPI/AES-GCM on desktop; plaintext `sessionStorage` in the browser), the device id, and the
-auto-sync toggle. Persistence across store recreation is covered by `FileTokenStoreTests`,
-`FileDeviceIdStoreTests`, and `FileAutoSyncSettingsTests`. No offline cache/outbox is implemented.
-See [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md).
+SignalR only broadcasts after PostgreSQL persistence. Local storage holds the session token
+(DPAPI/AES-GCM on desktop; plaintext `sessionStorage` in the browser), the device id, the
+auto-sync toggle, and an encrypted **read-only** cache of the newest clips (200 clips / 256 KiB,
+DPAPI/AES-GCM, cleared on sign-out and session expiry). The cache paints the last known list before
+the API answers and is never replayed as a write; there is no offline create/delete outbox.
+Persistence across store recreation is covered by `FileTokenStoreTests`, `FileClipCacheTests`,
+`FileDeviceIdStoreTests`, `FileAutoSyncSettingsTests`, and the cache cases in
+`ClipSyncServiceTests`. See [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md).
 
 ---
 

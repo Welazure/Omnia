@@ -38,6 +38,8 @@ through a vendor's cloud.
   sign-out, sign-out-everywhere, or password change.
 - Create, list, copy, and delete text clips, newest first; a create identical to the newest clip is skipped.
 - Live fan-out over SignalR, with a reconnect re-fetch of the newest page.
+- An encrypted, bounded local read cache (newest 200 clips, 256 KiB) so the workspace paints the last
+  known list before the API answers; the server stays authoritative.
 - Two-way OS clipboard sync on Desktop, best-effort on Android, manual on iOS/Browser; the pause choice persists.
 - Self-hosted stack: PostgreSQL 17, a one-shot migration job, `/live` and `/ready`, a TLS proxy sample,
   backup/restore, and alerts.
@@ -47,7 +49,8 @@ through a vendor's cloud.
 
 - **End-to-end encryption.** The relay can read clip text; at-rest protection is the database's responsibility.
 - **Files, images, rich text, clip editing, or search.** Clips are immutable plain text.
-- **Offline cache/outbox or local clip CRUD.** Clips are server-authoritative (see
+- **Offline write outbox or local clip CRUD.** Clips are server-authoritative; an encrypted read cache
+  exists, but it is never replayed as a write (see
   [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md)).
 - **Multi-instance scaling.** Throttling is in-process and SignalR has no backplane.
 - **Automatic clipboard sync on iOS and in the browser.** Both are manual because the OS/browser gates reads.
@@ -310,7 +313,7 @@ Omnia.slnx
 | P1–P12 delivery matrix and owners | [docs/p1-p12-completion.md](docs/p1-p12-completion.md) |
 | Safe logs and remediation | [docs/incident-log-examples.md](docs/incident-log-examples.md) |
 | Folder architecture rationale (v1.1) | [docs/architecture-rationale.md](docs/architecture-rationale.md) |
-| P5 local-data decision (no local CRUD; what persists) | [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md) |
+| P5 local-data decision (encrypted read cache; no local CRUD/outbox) | [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md) |
 | Closed deployment issues and evidence | [docs/deployment-issues.md](docs/deployment-issues.md) |
 | Fresh-clone build/test/run evidence | [docs/verification.md](docs/verification.md) |
 | Desktop/shared UI and Android E2E suites | [docs/e2e-testing.md](docs/e2e-testing.md) |

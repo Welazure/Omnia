@@ -42,6 +42,7 @@ done
 | Secret validation | Missing, short, low-entropy, and known placeholder secrets rejected at startup | `JwtTokenTests.Validate_ExamplePlaceholderSecret_Throws`, `Validate_WeakSecrets_Throw` |
 | Transport | Non-loopback `http://` base URLs rejected before any request | `ApiOptionsTests` |
 | Token at rest | Desktop: DPAPI on Windows, AES-GCM + per-user 0600 key elsewhere. Browser: plaintext `sessionStorage` (script-readable, not encrypted) | `FileTokenStoreTests` (desktop); browser storage is a manual check |
+| Clip read cache at rest | Desktop: newest 200 clips / 256 KiB in `clip-cache.dat`, DPAPI or AES-GCM with a 0600 key, cleared on sign-out and session expiry; never logged. Browser: no cache | `FileClipCacheTests`, `ClipSyncServiceTests.StopAsync_ClearsCacheAndClips`, `SessionExpired_ClearsCache` |
 | Log redaction | Request logs contain method, path (no query), status, duration, hashed user id | `ObservabilityTests.RequestLog_DoesNotContainQueryStringOrToken` |
 | Clip limits | 8 KiB content, 30 KiB serialized broadcast, 10k clip quota, 90-day retention | `ClipLimitTests` |
 | User isolation | Every clip query is scoped by the authenticated user id | `ClipsEndpointTests`, `ClipHubTests` |
