@@ -128,6 +128,16 @@ public sealed class ClipboardSyncCoordinator : IAsyncDisposable
         }
         catch (Exception exception)
         {
+            // The upload never reached the server. Clear the marker only if no newer value has
+            // been sent since, so re-copying the same text can retry instead of being suppressed.
+            lock (gate)
+            {
+                if (string.Equals(value, lastSent, StringComparison.Ordinal))
+                {
+                    lastSent = null;
+                }
+            }
+
             // A local copy must never take the app down; the manual list still works.
             logger.LogWarning(exception, "Uploading the local clipboard change failed.");
         }
