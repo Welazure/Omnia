@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager=$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | head -1)
-          yes | "$sdkmanager" --licenses > /dev/null
+          yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Publish APK
