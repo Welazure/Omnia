@@ -71,6 +71,19 @@ docker compose ps -a                      # postgres + api healthy, migrate exit
 > **`docker compose down -v` is destructive.** It deletes the `postgres-data` volume and every
 > account and clip. It is not part of an upgrade. See [Backup and restore](#7-backup-and-restore).
 
+### Upgrading an existing PostgreSQL 16 volume
+
+The default image is now **PostgreSQL 17**. A data directory created by PostgreSQL 16 cannot be opened by 17
+(`database files are incompatible with server`), so do not point 17 at an existing 16 volume.
+
+1. With `POSTGRES_VERSION=16`, start the old stack and take a backup (`deploy/backup.sh`).
+2. Stop the stack without deleting the volume (`docker compose down`, never `-v`).
+3. Start PostgreSQL 17 with an empty volume, or use `pg_upgrade`/a dump-and-restore into a new volume.
+4. Restore the backup (`deploy/restore.sh`), then start `migrate` and `api`.
+
+For a throwaway development volume only, `docker compose down -v` followed by `docker compose up -d` is
+acceptable. That deletes all data; never do it on a shared or production instance.
+
 ---
 
 ## 4. Run the Desktop client
@@ -119,13 +132,29 @@ dotnet test tests/Omnia.Client.Tests
 
 # API tests — uses WebApplicationFactory + Testcontainers, so Docker must be running
 dotnet test tests/Omnia.Api.Tests
+
+# Desktop/shared UI E2E — real Avalonia app + real API process + PostgreSQL 17 container
+dotnet test tests/Omnia.E2E.Tests
 ```
+
+The E2E suite covers register → workspace, create/delete clip, sign-out, auto-sync persistence, and
+empty-input handling. See [docs/e2e-testing.md](docs/e2e-testing.md) for prerequisites, the Android
+emulator smoke test (`scripts/e2e-android.sh`), and known limitations.
 
 The API suite covers migration/readiness failures, concurrent startup, token rotation/revocation,
 rate limiting, clip limits/pagination/quota/retention, hub tokens, and log redaction. Testcontainers
-pulls `postgres:16` on first run.
+pulls `postgres:17` on first run.
 
-See [checklist_mvp.md](checklist_mvp.md) for how each user story maps to these tests.
+Expected result on the final v1.0 code:
+
+| Suite | Result |
+|---|---|
+| `Omnia.Client.Tests` | **163 passed, 0 failed** |
+| `Omnia.Api.Tests` | **106 passed, 0 failed** |
+| `Omnia.E2E.Tests` | **6 passed, 0 failed** (Docker required) |
+
+See [checklist_mvp.md](checklist_mvp.md) for how each user story maps to these tests, and
+[docs/security-review.md](docs/security-review.md) for the security evidence.
 
 ---
 
