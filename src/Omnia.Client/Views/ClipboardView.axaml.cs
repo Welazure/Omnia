@@ -18,6 +18,15 @@ public partial class ClipboardView : UserControl
     {
         InitializeComponent();
         AttachedToVisualTree += (_, _) => ClipInput.Focus();
+        DataContextChanged += (_, _) => LoadClips();
+    }
+
+    private void LoadClips()
+    {
+        if (DataContext is ClipboardViewModel viewModel)
+        {
+            viewModel.LoadCommand.Execute(null);
+        }
     }
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)

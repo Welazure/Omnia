@@ -165,22 +165,22 @@ public sealed class DesktopUiE2ETests
             var input = view.FindControl<TextBox>("ClipInput")
                 ?? throw new InvalidOperationException("ClipInput was not found.");
 
-            // Empty submit. The relay command returns synchronously for empty/whitespace input,
-            // so the assertion below observes the final state without a fixed wait.
+            // Empty submit. The relay command rejects it synchronously, so the visible validation
+            // message is observable without a fixed wait.
             UiDriver.SetText(window, input, string.Empty);
             UiDriver.PressEnter(window, input);
+            Assert.True(HasVisibleText(window, "Type a clip before sending."));
 
             // Whitespace-only submit.
             UiDriver.SetText(window, input, "   ");
             UiDriver.PressEnter(window, input);
 
-            var items = UiDriver.Descendants<ClipboardView>(window)
-                .Single()
-                .GetVisualDescendants()
-                .OfType<ItemsControl>()
-                .Single();
-
-            Assert.Equal(0, items.ItemCount);
+            // With no clips the workspace shows the empty state instead of an empty list, and the
+            // whitespace text never becomes a clip.
+            await UiDriver.WaitForAsync(
+                window,
+                () => HasVisibleText(window, "No clips yet"),
+                "the empty workspace state");
             Assert.DoesNotContain(UiDriver.Descendants<TextBlock>(window), text => text.Text == "   ");
         });
     }

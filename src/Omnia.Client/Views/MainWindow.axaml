@@ -8,6 +8,10 @@
         x:Class="Omnia.Client.Views.MainWindow"
         Icon="/Assets/avalonia-logo.ico"
         Background="#000000"
+        Width="480"
+        Height="720"
+        MinWidth="360"
+        MinHeight="480"
         Title="Omnia">
         <views:MainView />
 </Window>

@@ -145,6 +145,116 @@ public sealed class LoginViewModelTests
         Assert.True(viewModel.HasError);
     }
 
+    [Fact]
+    public void InitialState_IsAnEmptyReadyForm()
+    {
+        var (viewModel, _, _, _) = Create();
+
+        Assert.Equal(string.Empty, viewModel.Email);
+        Assert.Equal(string.Empty, viewModel.Password);
+        Assert.False(viewModel.HasError);
+        Assert.False(viewModel.HasEmailError);
+        Assert.False(viewModel.HasPasswordError);
+        Assert.True(viewModel.IsSubmitEnabled);
+        Assert.Equal("Sign in", viewModel.SubmitLabel);
+    }
+
+    [Fact]
+    public async Task Submit_WhitespaceEmail_ShowsFieldErrorAndSkipsApi()
+    {
+        var (viewModel, api, _, navigation) = Create();
+        viewModel.Email = "   ";
+        viewModel.Password = "password";
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.HasEmailError);
+        Assert.False(viewModel.HasPasswordError);
+        Assert.Equal(0, api.LoginCalls);
+        Assert.Equal(0, navigation.ShowWorkspaceCalls);
+        Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
+    public async Task Submit_WhitespacePassword_ShowsFieldErrorAndSkipsApi()
+    {
+        var (viewModel, api, _, _) = Create();
+        viewModel.Email = "user@example.com";
+        viewModel.Password = " ";
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.HasEmailError);
+        Assert.True(viewModel.HasPasswordError);
+        Assert.Equal(0, api.LoginCalls);
+    }
+
+    [Fact]
+    public async Task EditingField_ClearsItsValidationError()
+    {
+        var (viewModel, _, _, _) = Create();
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.HasEmailError);
+        Assert.True(viewModel.HasPasswordError);
+
+        viewModel.Email = "user@example.com";
+
+        Assert.False(viewModel.HasEmailError);
+        Assert.True(viewModel.HasPasswordError);
+    }
+
+    [Fact]
+    public async Task Submit_WhileInFlight_ShowsLoadingStateAndPreventsDoubleSubmit()
+    {
+        var (viewModel, api, _, _) = Create();
+        var gate = new TaskCompletionSource<AuthResponse?>();
+        api.LoginGate = gate;
+        api.LoginResult = new AuthResponse("login-token", "login-refresh", DateTimeOffset.UtcNow.AddMinutes(15), User);
+        viewModel.Email = "user@example.com";
+        viewModel.Password = "password";
+
+        var first = viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsBusy);
+        Assert.False(viewModel.IsSubmitEnabled);
+        Assert.Equal("Signing in…", viewModel.SubmitLabel);
+
+        viewModel.SubmitCommand.Execute(null);
+
+        Assert.Equal(1, api.LoginCalls);
+
+        gate.SetResult(api.LoginResult);
+        await first;
+
+        Assert.False(viewModel.IsBusy);
+        Assert.True(viewModel.IsSubmitEnabled);
+        Assert.Equal("Sign in", viewModel.SubmitLabel);
+    }
+
+    [Fact]
+    public async Task Retry_AfterTransportFailure_SubmitsAgain()
+    {
+        var (viewModel, api, _, navigation) = Create();
+        api.ThrowOnLogin = new ApiException("server down");
+        viewModel.Email = "user@example.com";
+        viewModel.Password = "password";
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.HasError);
+
+        api.ThrowOnLogin = null;
+        api.LoginResult = new AuthResponse("login-token", "login-refresh", DateTimeOffset.UtcNow.AddMinutes(15), User);
+
+        await viewModel.RetryCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, api.LoginCalls);
+        Assert.Equal(1, navigation.ShowWorkspaceCalls);
+        Assert.False(viewModel.HasError);
+    }
+
     private static (LoginViewModel ViewModel, FakeApiClient Api, FakeTokenStore TokenStore, FakeNavigationService Navigation) Create()
     {
         var api = new FakeApiClient();

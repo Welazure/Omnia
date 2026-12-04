@@ -37,6 +37,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ClipboardDebounceDelay>(_ => (duration, cancellationToken) => Task.Delay(duration, cancellationToken));
         services.AddSingleton<ClipboardSyncCoordinator>();
         services.AddSingleton<RemoteClipApplier>();
+        services.AddSingleton<IRemoteClipNotifier>(provider => provider.GetRequiredService<RemoteClipApplier>());
+        services.AddSingleton<IHapticFeedback, NoopHapticFeedback>();
         services.AddSingleton<ToastDelay>(_ => cancellationToken => Task.Delay(ToastDuration, cancellationToken));
         services.AddTransient<LoginViewModel>();
         services.AddSingleton<ClipboardViewModel>();

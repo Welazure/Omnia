@@ -35,6 +35,12 @@ public sealed class FakeApiClient : IApiClient
 
     public Exception? ThrowOnGetClips { get; set; }
 
+    public TaskCompletionSource<AuthResponse?>? LoginGate { get; set; }
+
+    public TaskCompletionSource<UserDto?>? GetMeGate { get; set; }
+
+    public TaskCompletionSource<ClipDto?>? CreateGate { get; set; }
+
     public int RegisterCalls { get; private set; }
 
     public int LoginCalls { get; private set; }
@@ -72,16 +78,38 @@ public sealed class FakeApiClient : IApiClient
         return Task.FromResult(RegisterResult);
     }
 
-    public Task<AuthResponse?> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
+    public async Task<AuthResponse?> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
         LoginCalls++;
-        return ThrowOnLogin is null ? Task.FromResult(LoginResult) : Task.FromException<AuthResponse?>(ThrowOnLogin);
+
+        if (LoginGate is not null)
+        {
+            await LoginGate.Task;
+        }
+
+        if (ThrowOnLogin is not null)
+        {
+            throw ThrowOnLogin;
+        }
+
+        return LoginResult;
     }
 
-    public Task<UserDto?> GetMeAsync(CancellationToken cancellationToken = default)
+    public async Task<UserDto?> GetMeAsync(CancellationToken cancellationToken = default)
     {
         GetMeCalls++;
-        return ThrowOnGetMe is null ? Task.FromResult(MeResult) : Task.FromException<UserDto?>(ThrowOnGetMe);
+
+        if (GetMeGate is not null)
+        {
+            await GetMeGate.Task;
+        }
+
+        if (ThrowOnGetMe is not null)
+        {
+            throw ThrowOnGetMe;
+        }
+
+        return MeResult;
     }
 
     public Task<ClipPage> GetClipsPageAsync(int limit, string? before, CancellationToken cancellationToken = default)
@@ -98,12 +126,23 @@ public sealed class FakeApiClient : IApiClient
         return Task.FromResult(ClipsPageFactory?.Invoke(limit, before) ?? new ClipPage(ClipsResult, NextCursor));
     }
 
-    public Task<ClipDto?> CreateClipAsync(string content, CancellationToken cancellationToken = default)
+    public async Task<ClipDto?> CreateClipAsync(string content, CancellationToken cancellationToken = default)
     {
         CreateCalls++;
         LastCreateContent = content;
         createSignal.TrySetResult();
-        return ThrowOnCreate is null ? Task.FromResult(CreateResult) : Task.FromException<ClipDto?>(ThrowOnCreate);
+
+        if (CreateGate is not null)
+        {
+            await CreateGate.Task;
+        }
+
+        if (ThrowOnCreate is not null)
+        {
+            throw ThrowOnCreate;
+        }
+
+        return CreateResult;
     }
 
     public Task<bool> DeleteClipAsync(Guid id, CancellationToken cancellationToken = default)

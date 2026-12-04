@@ -103,6 +103,7 @@ public sealed class RemoteClipApplierTests
             new FakeAutoSyncSettings(),
             new FakeDeviceIdStore { DeviceId = "local" },
             guard,
+            new FakeHapticFeedback(),
             NullLogger<RemoteClipApplier>.Instance);
 
         coordinator.Start();
@@ -121,6 +122,41 @@ public sealed class RemoteClipApplierTests
         Assert.Equal(0, api.CreateCalls);
     }
 
+    [Fact]
+    public async Task RemoteClipApplier_RemoteClip_NotifiesAndPulsesDeviceFeedback()
+    {
+        var clipboard = new FakeClipboardService();
+        var realtime = new FakeRealtimeClient();
+        var haptic = new FakeHapticFeedback();
+        await using var applier = Build(clipboard, realtime, new FakeAutoSyncSettings(), new FakeDeviceIdStore { DeviceId = "local" }, haptic);
+        ClipDto? notified = null;
+        applier.RemoteClipApplied += (_, clip) => notified = clip;
+
+        realtime.RaiseClipCreated(Clip("from-phone", "remote"));
+        await SettleAsync();
+
+        Assert.NotNull(notified);
+        Assert.Equal("from-phone", notified!.Content);
+        Assert.Equal(1, haptic.PulseCalls);
+    }
+
+    [Fact]
+    public async Task RemoteClipApplier_OwnClip_DoesNotNotifyOrPulse()
+    {
+        var clipboard = new FakeClipboardService();
+        var realtime = new FakeRealtimeClient();
+        var haptic = new FakeHapticFeedback();
+        await using var applier = Build(clipboard, realtime, new FakeAutoSyncSettings(), new FakeDeviceIdStore { DeviceId = "local" }, haptic);
+        var notified = false;
+        applier.RemoteClipApplied += (_, _) => notified = true;
+
+        realtime.RaiseClipCreated(Clip("mine", "local"));
+        await SettleAsync();
+
+        Assert.False(notified);
+        Assert.Equal(0, haptic.PulseCalls);
+    }
+
     private static ClipDto Clip(string content, string? deviceId) =>
         new(Guid.NewGuid(), content, deviceId, DateTimeOffset.UtcNow);
 
@@ -135,12 +171,14 @@ public sealed class RemoteClipApplierTests
         FakeClipboardService clipboard,
         FakeRealtimeClient realtime,
         FakeAutoSyncSettings settings,
-        FakeDeviceIdStore deviceId) =>
+        FakeDeviceIdStore deviceId,
+        FakeHapticFeedback? haptic = null) =>
         new(
             realtime,
             settings,
             deviceId,
             new ClipboardWriteGuard(clipboard),
+            haptic ?? new FakeHapticFeedback(),
             NullLogger<RemoteClipApplier>.Instance);
 
     private static Task AwaitTicks(FakeClipboardTickSource ticks, int target) =>

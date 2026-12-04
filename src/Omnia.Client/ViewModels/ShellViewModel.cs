@@ -43,32 +43,46 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     [ObservableProperty]
     public partial ViewModelBase? CurrentPage { get; set; }
 
+    /// <summary>
+    /// True until the first session restore finishes. The shell renders a spinner for this state,
+    /// so the app never shows a blank window while it decides between login and workspace.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsInitializing { get; set; } = true;
+
     public event EventHandler? CurrentPageChanged;
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
-        var token = await tokenStore.GetTokenAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            ShowLogin();
-            return;
-        }
-
         try
         {
-            var user = await apiClient.GetMeAsync(cancellationToken);
-            if (user is null)
+            var token = await tokenStore.GetTokenAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(token))
             {
-                await ExpireSessionAsync(cancellationToken);
+                ShowLogin();
                 return;
             }
 
-            await ShowWorkspaceAsync(cancellationToken);
+            try
+            {
+                var user = await apiClient.GetMeAsync(cancellationToken);
+                if (user is null)
+                {
+                    await ExpireSessionAsync(cancellationToken);
+                    return;
+                }
+
+                await ShowWorkspaceAsync(cancellationToken);
+            }
+            catch (ApiException exception)
+            {
+                logger.LogWarning(exception, "Restoring the session failed; showing login.");
+                ShowLogin();
+            }
         }
-        catch (ApiException exception)
+        finally
         {
-            logger.LogWarning(exception, "Restoring the session failed; showing login.");
-            ShowLogin();
+            IsInitializing = false;
         }
     }
 
