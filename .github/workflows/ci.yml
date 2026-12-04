@@ -56,3 +56,38 @@ jobs:
           grep -qx '.env' .dockerignore
           grep -qx '\*\*/bin' .dockerignore
           grep -qx '\*\*/obj' .dockerignore
+
+  desktop-e2e:
+    # Slow integration suite: a real Kestrel API per test plus a PostgreSQL 17 Testcontainer.
+    # Kept separate from build-test so the fast unit suite stays fast.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore tests/Omnia.E2E.Tests/Omnia.E2E.Tests.csproj
+
+      - name: Build
+        run: dotnet build --no-restore tests/Omnia.E2E.Tests/Omnia.E2E.Tests.csproj
+
+      - name: Desktop/shared UI E2E (Avalonia headless + real API + PostgreSQL)
+        run: >
+          dotnet test --no-build tests/Omnia.E2E.Tests/Omnia.E2E.Tests.csproj
+          --logger "trx;LogFileName=desktop-e2e.trx"
+          --results-directory TestResults
+
+      - name: Upload E2E results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-e2e-results
+          path: TestResults/
+          if-no-files-found: ignore
+
