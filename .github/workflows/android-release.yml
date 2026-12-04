@@ -1,0 +1,75 @@
+name: android-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version name embedded in the APK
+        required: false
+        default: 1.0.0
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Publish APK
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          dotnet publish src/Omnia.Client.Android/Omnia.Client.Android.csproj \
+            -c Release -f net10.0-android \
+            -p:AndroidPackageFormat=apk \
+            -p:AndroidSdkDirectory="$ANDROID_SDK_ROOT" \
+            -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:Version="$VERSION" \
+            -p:ApplicationDisplayVersion="$VERSION" \
+            -o artifacts/android
+
+      - name: Verify and collect APK
+        run: |
+          set -euo pipefail
+          apk=$(find artifacts/android -name '*-Signed.apk' | head -1)
+          test -n "$apk" || apk=$(find artifacts/android -name '*.apk' | head -1)
+          test -n "$apk"
+          cp "$apk" artifacts/omnia-android-1.0.0.apk
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt" dump badging artifacts/omnia-android-1.0.0.apk \
+            | tee artifacts/badging.txt
+          grep -q "package: name='com.welazure.omnia'" artifacts/badging.txt
+          grep -q "versionName='1.0.0'" artifacts/badging.txt
+          sha256sum artifacts/omnia-android-1.0.0.apk | tee artifacts/omnia-android-1.0.0.apk.sha256
+          unzip -l artifacts/omnia-android-1.0.0.apk | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omnia-android-apk
+          path: |
+            artifacts/omnia-android-1.0.0.apk
+            artifacts/omnia-android-1.0.0.apk.sha256
+            artifacts/badging.txt
+          if-no-files-found: error
