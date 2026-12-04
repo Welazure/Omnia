@@ -1,7 +1,8 @@
 # Demo Script — record `demo.mp4`
 
-A ~3–4 minute walkthrough covering every user story. Record your screen (OBS / Windows Game Bar
-`Win+G` / Loom) and save as `demo.mp4` at the repo root.
+A ~3–4 minute walkthrough covering every user story. The presenter records this locally (OBS / Windows Game
+Bar `Win+G` / Loom) and saves the result as `demo.mp4` at the repo root. The repository ships this script and
+the runbook, not a fabricated video.
 
 **Before recording**
 

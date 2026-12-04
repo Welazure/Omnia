@@ -11,7 +11,7 @@ account is the sync channel, so there is no room PIN, no pairing step, and nothi
 ## Stack
 
 - **Backend:** ASP.NET Core Web API (.NET 10)
-- **Database:** PostgreSQL 16 with Entity Framework Core
+- **Database:** PostgreSQL 17 with Entity Framework Core
 - **Realtime:** ASP.NET Core SignalR
 - **Auth:** Email + password with JWT bearer tokens
 - **Client:** Avalonia UI 12 (Desktop, Android, iOS, Browser/WASM)
@@ -232,6 +232,7 @@ Omnia.slnx
 | Runbook (fresh clone, build, run, test, backup) | [HowToRun.md](HowToRun.md) |
 | MVP user stories and test status | [checklist_mvp.md](checklist_mvp.md) |
 | Demo walkthrough script | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) |
+| Demo video | Record locally with the script; save as `demo.mp4` at the repo root |
 | Security verification | [docs/security-review.md](docs/security-review.md) |
 | Security policy / private reporting | [SECURITY.md](SECURITY.md) |
 | Safe logs and remediation | [docs/incident-log-examples.md](docs/incident-log-examples.md) |

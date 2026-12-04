@@ -14,7 +14,7 @@ replaces that with user accounts, so the account itself is the sync channel and 
 | Layer            | Technology                                                        |
 |------------------|-------------------------------------------------------------------|
 | Backend          | ASP.NET Core Web API (.NET 10)                                    |
-| Persistence      | PostgreSQL 16 + Entity Framework Core (Npgsql)                    |
+| Persistence      | PostgreSQL 17 + Entity Framework Core (Npgsql)                    |
 | Realtime         | ASP.NET Core SignalR (WebSockets)                                 |
 | Auth             | Email + password, JWT bearer tokens                               |
 | Client           | Avalonia UI 12 (Desktop, Android, iOS, Browser/WASM)              |
@@ -264,7 +264,7 @@ models is where it is hosted and what the clients' API base URL points at.
 
 `docker-compose.yml` runs three services on an internal network:
 
-- `postgres` — PostgreSQL 16 with a named volume; published only on loopback for admin use.
+- `postgres` — PostgreSQL 17 with a named volume; published only on loopback for admin use.
 - `migrate` — one-shot schema job that takes a PostgreSQL advisory lock, applies migrations, and exits.
 - `api` — the ASP.NET Core image, non-root and read-only, waiting for the migration job before serving; it never
   applies schema changes itself and fails to start if migrations are pending.

@@ -51,7 +51,7 @@ Passed!  - Failed: 0, Passed: 163, Skipped: 0, Total: 163 - Omnia.Client.Tests.d
 Passed!  - Failed: 0, Passed: 106, Skipped: 0, Total: 106 - Omnia.Api.Tests.dll (net10.0)
 ```
 
-**269 tests, 0 failed.** The API suite used Testcontainers with PostgreSQL 16, so Docker was running.
+**269 tests, 0 failed.** The API suite used Testcontainers with PostgreSQL 17, so Docker was running.
 
 ## 4. Run the API
 
@@ -82,7 +82,7 @@ The API applied both EF migrations at startup, logged the expected first-run `__
 then served the full register -> create -> list -> delete flow. The Desktop client uses the same
 `OMNIA_API_BASE_URL` path; it was not launched in this headless verification.
 
-For the full Docker path, follow `HowToRun.md` sections 2-4. The compose file pins `postgres:16`; the local
+For the full Docker path, follow `HowToRun.md` sections 2-4. The compose file pins `postgres:17`; the local
 verification used an already-present PostgreSQL image to avoid a network pull. Deployment to a VPS/RPi is
 intentionally out of scope.
 
