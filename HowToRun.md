@@ -132,7 +132,14 @@ dotnet test tests/Omnia.Client.Tests
 
 # API tests — uses WebApplicationFactory + Testcontainers, so Docker must be running
 dotnet test tests/Omnia.Api.Tests
+
+# Desktop/shared UI E2E — real Avalonia app + real API process + PostgreSQL 17 container
+dotnet test tests/Omnia.E2E.Tests
 ```
+
+The E2E suite covers register → workspace, create/delete clip, sign-out, auto-sync persistence, and
+empty-input handling. See [docs/e2e-testing.md](docs/e2e-testing.md) for prerequisites, the Android
+emulator smoke test (`scripts/e2e-android.sh`), and known limitations.
 
 The API suite covers migration/readiness failures, concurrent startup, token rotation/revocation,
 rate limiting, clip limits/pagination/quota/retention, hub tokens, and log redaction. Testcontainers
@@ -144,6 +151,7 @@ Expected result on the final v1.0 code:
 |---|---|
 | `Omnia.Client.Tests` | **163 passed, 0 failed** |
 | `Omnia.Api.Tests` | **106 passed, 0 failed** |
+| `Omnia.E2E.Tests` | **6 passed, 0 failed** (Docker required) |
 
 See [checklist_mvp.md](checklist_mvp.md) for how each user story maps to these tests, and
 [docs/security-review.md](docs/security-review.md) for the security evidence.

@@ -1,0 +1,255 @@
+#!/usr/bin/env bash
+#
+# Android device smoke E2E for the Omnia clipboard client.
+#
+# Requires:
+#   * a booted emulator or physical device visible to adb
+#   * the Omnia API listening on the host at http://127.0.0.1:8080 (default) and /ready returning 200
+#   * artifacts/omnia-android-1.0.0.apk (or APK=<path>)
+#
+# The shipped APK talks to http://localhost:8080, so adb reverse maps the device loopback to the
+# host. No emulator => the script prints SKIP and exits 0 unless E2E_REQUIRE_DEVICE=1.
+#
+# UI automation notes:
+#   * Avalonia renders into a single Android surface, so text nodes are only visible through its
+#     accessibility bridge. The script prefers uiautomator bounds when the node text is exposed and
+#     falls back to deterministic DIP coordinates derived from the login/workspace layouts.
+#   * Artifacts: artifacts/android/e2e.png and artifacts/android/e2e-logcat.txt on failure.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APK="${APK:-$ROOT/artifacts/omnia-android-1.0.0.apk}"
+PACKAGE="${PACKAGE:-com.welazure.omnia}"
+API_PORT="${API_PORT:-8080}"
+API_URL="${API_URL:-http://127.0.0.1:$API_PORT}"
+ARTIFACT_DIR="${ARTIFACT_DIR:-$ROOT/artifacts/android}"
+REQUIRE_DEVICE="${E2E_REQUIRE_DEVICE:-0}"
+EMAIL="e2e-android-$(date +%s)-$RANDOM@example.com"
+PASSWORD="E2e-Passw0rd!$RANDOM"
+CLIP="android-e2e-$RANDOM$RANDOM"
+
+log()  { printf '%s\n' "$*"; }
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+skip() { printf 'SKIP: %s\n' "$*" >&2; exit 0; }
+
+find_adb() {
+  if [[ -n "${ADB:-}" ]]; then printf '%s' "$ADB"; return; fi
+  if command -v adb >/dev/null 2>&1; then command -v adb; return; fi
+  local candidate
+  for candidate in \
+    "${ANDROID_HOME:-}/platform-tools/adb" \
+    "${ANDROID_SDK_ROOT:-}/platform-tools/adb" \
+    "${HOME:-}/Android/Sdk/platform-tools/adb" \
+    "${HOME:-}/Library/Android/sdk/platform-tools/adb" \
+    "C:/Android/sdk/platform-tools/adb.exe"; do
+    if [[ -n "$candidate" && -x "$candidate" ]]; then printf '%s' "$candidate"; return; fi
+  done
+  return 1
+}
+
+ADB_BIN="$(find_adb)" || skip "adb was not found. Set ADB=/path/to/adb or ANDROID_HOME."
+
+if ! "$ADB_BIN" get-state >/dev/null 2>&1; then
+  if [[ "$REQUIRE_DEVICE" == "1" ]]; then
+    fail "no booted Android device/emulator is attached (adb devices)."
+  fi
+  skip "no booted Android device/emulator is attached. Start one (emulator -avd <name>) and rerun."
+fi
+
+SERIAL="${ANDROID_SERIAL:-$("$ADB_BIN" devices | awk 'NR>1 && $2=="device" {print $1; exit}')}"
+[[ -n "$SERIAL" ]] || skip "adb reports no device in the 'device' state."
+ADB_CMD=("$ADB_BIN" -s "$SERIAL")
+
+[[ -f "$APK" ]] || fail "APK not found: $APK (set APK=<path>)."
+
+log "==> Device: $SERIAL"
+log "==> Checking API at $API_URL/ready"
+if ! curl -fsS --max-time 5 "$API_URL/ready" >/dev/null 2>&1; then
+  fail "the API is not ready at $API_URL/ready. Start it (docker compose up -d) before running the Android E2E."
+fi
+
+if [[ "$API_PORT" != "8080" ]]; then
+  log "WARNING: the shipped APK targets http://localhost:8080; API_PORT=$API_PORT is only useful for a custom build."
+fi
+
+mkdir -p "$ARTIFACT_DIR"
+
+capture_failure() {
+  local code=$?
+  if [[ $code -ne 0 ]]; then
+    log "==> Capturing failure artifacts"
+    "$ADB_CMD" exec-out screencap -p > "$ARTIFACT_DIR/e2e.png" 2>/dev/null || true
+    "$ADB_CMD" logcat -d > "$ARTIFACT_DIR/e2e-logcat.txt" 2>/dev/null || true
+    "$ADB_CMD" shell uiautomator dump /sdcard/omnia-e2e.xml >/dev/null 2>&1 || true
+    "$ADB_CMD" shell cat /sdcard/omnia-e2e.xml > "$ARTIFACT_DIR/e2e-ui.xml" 2>/dev/null || true
+    log "    $ARTIFACT_DIR/e2e.png"
+    log "    $ARTIFACT_DIR/e2e-logcat.txt"
+  fi
+}
+trap capture_failure EXIT
+
+log "==> Installing $APK"
+"$ADB_CMD" install -r "$APK" >/dev/null
+
+log "==> Mapping device tcp:$API_PORT -> host tcp:$API_PORT"
+"$ADB_CMD" reverse "tcp:$API_PORT" "tcp:$API_PORT" >/dev/null
+
+# Fresh install state keeps the login flow deterministic across reruns.
+"$ADB_CMD" shell pm clear "$PACKAGE" >/dev/null 2>&1 || true
+"$ADB_CMD" shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
+"$ADB_CMD" logcat -c >/dev/null 2>&1 || true
+
+log "==> Launching $PACKAGE"
+"$ADB_CMD" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+
+wait_for_foreground() {
+  local deadline=$((SECONDS + 60))
+  while (( SECONDS < deadline )); do
+    if "$ADB_CMD" shell dumpsys window windows 2>/dev/null \
+        | grep -E 'mCurrentFocus|mFocusedApp' | grep -q "$PACKAGE"; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+wait_for_foreground || fail "$PACKAGE did not come to the foreground within 60s."
+
+# Let Avalonia lay out the first frame.
+sleep 3
+
+screen_size() {
+  "$ADB_CMD" shell wm size | awk -F': ' '/Physical|Override/ {value=$2} END {print value}'
+}
+
+density() {
+  "$ADB_CMD" shell wm density | awk -F': ' '/Physical|Override/ {value=$2} END {print value}'
+}
+
+SIZE="$(screen_size)"
+W="${SIZE%x*}"
+H="${SIZE#*x}"
+[[ -n "$W" && -n "$H" ]] || fail "could not read the device screen size (wm size)."
+
+DENSITY="$(density)"
+DENSITY="${DENSITY:-420}"
+W_DIP=$(( W * 160 / DENSITY ))
+H_DIP=$(( H * 160 / DENSITY ))
+
+# LoginView: 320-DIP StackPanel, Spacing=12, centered vertically.
+# Children: 32pt title (~38 DIP), email box (32), password box (32), submit (32), toggle (32).
+PANEL_DIP=214
+TOP_DIP=$(( (H_DIP - PANEL_DIP) / 2 ))
+EMAIL_Y_PX=$(( (TOP_DIP + 66) * DENSITY / 160 ))
+PASSWORD_Y_PX=$(( (TOP_DIP + 110) * DENSITY / 160 ))
+SUBMIT_Y_PX=$(( (TOP_DIP + 154) * DENSITY / 160 ))
+TOGGLE_Y_PX=$(( (TOP_DIP + 198) * DENSITY / 160 ))
+X_PX=$(( W / 2 ))
+
+# ClipboardView: header (~52 DIP), toggle row, then ClipInput at ~110 DIP from the top.
+CLIP_INPUT_Y_PX=$(( (52 + 4 + 32 + 6 + 16) * DENSITY / 160 ))
+
+dump_ui() {
+  "$ADB_CMD" shell uiautomator dump /sdcard/omnia-e2e.xml >/dev/null 2>&1 || return 1
+  "$ADB_CMD" shell cat /sdcard/omnia-e2e.xml 2>/dev/null || return 1
+}
+
+# Prints "x y" (pixel center) of the first node whose text/content-desc contains the needle.
+find_node_center() {
+  local needle=$1
+  local xml
+  xml="$(dump_ui)" || return 1
+  printf '%s' "$xml" | sed 's/></>\n</g' | awk -v needle="$needle" '
+    index($0, needle) {
+      if (match($0, /bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"/)) {
+        b = substr($0, RSTART + 8, RLENGTH - 9)
+        gsub(/\]\[/, ",", b)
+        gsub(/[\[\]"]/, "", b)
+        n = split(b, p, ",")
+        if (n == 4) {
+          printf "%d %d\n", (p[1] + p[3]) / 2, (p[2] + p[4]) / 2
+          exit
+        }
+      }
+    }'
+}
+
+tap_text_or_fallback() {
+  local needle=$1 fallback_y=$2
+  local center
+  center="$(find_node_center "$needle" || true)"
+  if [[ -n "$center" ]]; then
+    log "    tap '$needle' at $center (uiautomator)"
+    # shellcheck disable=SC2086
+    "$ADB_CMD" shell input tap $center
+  else
+    log "    tap '$needle' at fallback y=${fallback_y}px"
+    "$ADB_CMD" shell input tap "$X_PX" "$fallback_y"
+  fi
+}
+
+# Best-effort confirmation that the login UI is on screen. Avalonia may not expose text nodes to
+# uiautomator; in that case the layout-coordinate fallback below is used.
+if find_node_center "Omnia" >/dev/null 2>&1 || find_node_center "Sign up" >/dev/null 2>&1; then
+  log "==> Login UI detected through uiautomator."
+else
+  log "==> Login UI not exposed by uiautomator; using layout coordinates."
+fi
+
+log "==> Switching to registration mode"
+tap_text_or_fallback "No account" "$TOGGLE_Y_PX"
+sleep 1
+
+log "==> Filling credentials for $EMAIL"
+tap_text_or_fallback "Email" "$EMAIL_Y_PX"
+"$ADB_CMD" shell input text "${EMAIL// /%s}"
+tap_text_or_fallback "Password" "$PASSWORD_Y_PX"
+"$ADB_CMD" shell input text "${PASSWORD// /%s}"
+
+log "==> Registering"
+tap_text_or_fallback "Sign up" "$SUBMIT_Y_PX"
+
+# Wait until the workspace is reachable: its "Account" button is exposed, or the API accepts the
+# new credentials (registration succeeded and the app navigates deterministically).
+wait_for_workspace() {
+  local deadline=$((SECONDS + 45))
+  while (( SECONDS < deadline )); do
+    if find_node_center "Account" >/dev/null 2>&1; then return 0; fi
+    if curl -fsS --max-time 3 -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" \
+        "$API_URL/auth/login" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 5
+  done
+  return 1
+}
+
+wait_for_workspace || fail "registration did not reach the workspace (check $ARTIFACT_DIR)."
+
+log "==> Creating a clip"
+"$ADB_CMD" shell input tap "$X_PX" "$CLIP_INPUT_Y_PX"
+"$ADB_CMD" shell input text "${CLIP// /%s}"
+"$ADB_CMD" shell input keyevent 66   # KEYCODE_ENTER
+sleep 3
+
+UI_XML="$(dump_ui || true)"
+if printf '%s' "$UI_XML" | grep -q "$CLIP"; then
+  log "==> Clip '$CLIP' is visible in the UI (uiautomator)."
+else
+  log "WARNING: uiautomator did not expose the clip text (Avalonia renders into one surface)."
+  log "         Verifying the clip through the API instead; inspect $ARTIFACT_DIR/e2e.png."
+  TOKEN="$(curl -fsS --max-time 5 -H 'Content-Type: application/json' \
+      -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" "$API_URL/auth/login" \
+      | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+  [[ -n "$TOKEN" ]] || fail "could not obtain an API token for $EMAIL."
+  curl -fsS --max-time 5 -H "Authorization: Bearer $TOKEN" "$API_URL/clips?limit=50" \
+    | grep -q "$CLIP" || fail "clip '$CLIP' was not found through the API."
+  log "==> Clip '$CLIP' exists on the server."
+fi
+
+"$ADB_CMD" exec-out screencap -p > "$ARTIFACT_DIR/e2e.png"
+log "==> Screenshot: $ARTIFACT_DIR/e2e.png"
+log "PASS: Android smoke E2E completed."

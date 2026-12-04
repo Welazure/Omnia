@@ -188,6 +188,15 @@ dotnet test tests/Omnia.Api.Tests
 `Omnia.Client.Tests` runs against fakes and needs no Docker. `Omnia.Api.Tests` uses `WebApplicationFactory` with
 `Testcontainers` to run the API against a real PostgreSQL instance, so Docker must be running.
 
+`Omnia.E2E.Tests` drives the real Avalonia UI against a real API process and PostgreSQL. It also needs Docker and
+takes roughly 20 seconds after the first image pull:
+
+```bash
+dotnet test tests/Omnia.E2E.Tests
+```
+
+See [docs/e2e-testing.md](docs/e2e-testing.md) for what it covers and for the Android emulator smoke test.
+
 A repo-wide `dotnet test` also builds the mobile heads and therefore requires the `android`/`ios` workloads.
 
 ## Project Structure
@@ -204,7 +213,8 @@ Omnia.slnx
 │  └─ Omnia.Client.Browser/  # Avalonia WebAssembly head
 ├─ tests/
 │  ├─ Omnia.Api.Tests/       # xUnit API integration/unit tests (Testcontainers)
-│  └─ Omnia.Client.Tests/    # xUnit client tests (fakes, no network)
+│  ├─ Omnia.Client.Tests/    # xUnit client tests (fakes, no network)
+│  └─ Omnia.E2E.Tests/       # Avalonia headless UI E2E against a real API + PostgreSQL
 ├─ deploy/                   # nginx, backup/restore, alerts, dashboard
 └─ docs/                     # security, incident, architecture, verification
 ```
@@ -241,6 +251,7 @@ Omnia.slnx
 | P5 local-data decision (no local CRUD; what persists) | [docs/p5-local-data-decision.md](docs/p5-local-data-decision.md) |
 | Closed deployment issues and evidence | [docs/deployment-issues.md](docs/deployment-issues.md) |
 | Fresh-clone build/test/run evidence | [docs/verification.md](docs/verification.md) |
+| Desktop/shared UI and Android E2E suites | [docs/e2e-testing.md](docs/e2e-testing.md) |
 | Operations runbook | [deploy/README.md](deploy/README.md) |
 
 ## Troubleshooting
