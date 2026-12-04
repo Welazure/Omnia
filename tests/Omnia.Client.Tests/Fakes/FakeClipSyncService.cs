@@ -33,7 +33,13 @@ public sealed class FakeClipSyncService : IClipSyncService
 
     public int LoadMoreCalls { get; private set; }
 
+    public int RefreshCalls { get; private set; }
+
     public Exception? ThrowOnStart { get; set; }
+
+    public Exception? ThrowOnRefresh { get; set; }
+
+    public TaskCompletionSource? RefreshGate { get; set; }
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -54,10 +60,21 @@ public sealed class FakeClipSyncService : IClipSyncService
         return Task.CompletedTask;
     }
 
-    public Task RefreshAsync(CancellationToken cancellationToken = default)
+    public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
+        RefreshCalls++;
+
+        if (RefreshGate is not null)
+        {
+            await RefreshGate.Task;
+        }
+
+        if (ThrowOnRefresh is not null)
+        {
+            throw ThrowOnRefresh;
+        }
+
         ClipsChanged?.Invoke(this, EventArgs.Empty);
-        return Task.CompletedTask;
     }
 
     public Task LoadMoreAsync(CancellationToken cancellationToken = default)

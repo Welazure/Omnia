@@ -197,6 +197,37 @@ public sealed class ShellViewModelTests
         Assert.Equal(1, monitor.DisposeCalls);
     }
 
+    [Fact]
+    public async Task Start_ShowsInitializingStateUntilSessionRestoreCompletes()
+    {
+        var (shell, pages, tokenStore, _, api) = Create();
+        tokenStore.Token = "stored-token";
+        var gate = new TaskCompletionSource<UserDto?>();
+        api.GetMeGate = gate;
+        api.MeResult = new UserDto(Guid.NewGuid(), "user@example.com");
+
+        var start = shell.StartAsync(CancellationToken.None);
+
+        Assert.True(shell.IsInitializing);
+
+        gate.SetResult(api.MeResult);
+        await start;
+
+        Assert.False(shell.IsInitializing);
+        Assert.Same(pages.Workspace, shell.CurrentPage);
+    }
+
+    [Fact]
+    public async Task Start_NoToken_ClearsInitializingStateAfterShowingLogin()
+    {
+        var (shell, pages, _, _, _) = Create();
+
+        await shell.StartAsync(CancellationToken.None);
+
+        Assert.False(shell.IsInitializing);
+        Assert.Same(pages.Login, shell.CurrentPage);
+    }
+
     private static (ShellViewModel Shell, FakePageFactory Pages, FakeTokenStore TokenStore, FakeClipSyncService ClipSync, FakeApiClient Api) Create(
         FakeClipboardMonitor? monitor = null,
         ClipboardCapability capability = ClipboardCapability.Supported,

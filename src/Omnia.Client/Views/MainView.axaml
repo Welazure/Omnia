@@ -7,5 +7,21 @@
              x:Class="Omnia.Client.Views.MainView"
              x:DataType="vm:ShellViewModel"
              Background="#000000">
-    <ContentControl Content="{Binding CurrentPage}" />
+    <Panel>
+        <ContentControl Content="{Binding CurrentPage}"
+                        IsVisible="{Binding !IsInitializing}" />
+        <StackPanel IsVisible="{Binding IsInitializing}"
+                    Spacing="12"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Connecting">
+            <ProgressBar IsIndeterminate="True"
+                         Width="180"
+                         Height="4"
+                         AutomationProperties.Name="Connecting to Omnia" />
+            <TextBlock Text="Connecting…"
+                       Foreground="#9E9E9E"
+                       HorizontalAlignment="Center" />
+        </StackPanel>
+    </Panel>
 </UserControl>

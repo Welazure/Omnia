@@ -41,16 +41,35 @@ public partial class LoginViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
-    public string SubmitLabel => IsRegisterMode ? "Sign up" : "Sign in";
+    [ObservableProperty]
+    public partial string? EmailError { get; set; }
+
+    [ObservableProperty]
+    public partial string? PasswordError { get; set; }
+
+    public string SubmitLabel => IsBusy
+        ? IsRegisterMode ? "Signing up…" : "Signing in…"
+        : IsRegisterMode ? "Sign up" : "Sign in";
 
     public string ToggleLabel => IsRegisterMode ? "Have an account? Sign in" : "No account? Sign up";
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    public bool HasEmailError => !string.IsNullOrEmpty(EmailError);
+
+    public bool HasPasswordError => !string.IsNullOrEmpty(PasswordError);
+
+    public bool IsSubmitEnabled => !IsBusy;
+
     [RelayCommand]
     private async Task SubmitAsync(CancellationToken cancellationToken)
     {
         if (IsBusy)
+        {
+            return;
+        }
+
+        if (!Validate())
         {
             return;
         }
@@ -93,13 +112,38 @@ public partial class LoginViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private Task RetryAsync(CancellationToken cancellationToken) => SubmitAsync(cancellationToken);
+
+    [RelayCommand]
     private void ToggleMode() => IsRegisterMode = !IsRegisterMode;
+
+    private bool Validate()
+    {
+        EmailError = string.IsNullOrWhiteSpace(Email) ? "Enter your email address." : null;
+        PasswordError = string.IsNullOrWhiteSpace(Password) ? "Enter your password." : null;
+
+        return !HasEmailError && !HasPasswordError;
+    }
 
     partial void OnIsRegisterModeChanged(bool value)
     {
         OnPropertyChanged(nameof(SubmitLabel));
         OnPropertyChanged(nameof(ToggleLabel));
     }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SubmitLabel));
+        OnPropertyChanged(nameof(IsSubmitEnabled));
+    }
+
+    partial void OnEmailChanged(string value) => EmailError = null;
+
+    partial void OnPasswordChanged(string value) => PasswordError = null;
+
+    partial void OnEmailErrorChanged(string? value) => OnPropertyChanged(nameof(HasEmailError));
+
+    partial void OnPasswordErrorChanged(string? value) => OnPropertyChanged(nameof(HasPasswordError));
 
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
 }

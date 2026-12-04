@@ -303,9 +303,143 @@ public sealed class ClipboardViewModelTests
         Assert.Empty(viewModel.Clips);
     }
 
+    [Fact]
+    public async Task Load_ShowsLoadingStateUntilRefreshCompletes()
+    {
+        var gate = new TaskCompletionSource();
+        var (viewModel, _, clipSync, _, _) = Create();
+        clipSync.RefreshGate = gate;
+
+        Assert.True(viewModel.IsLoading);
+        Assert.False(viewModel.IsEmpty);
+
+        var load = viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsLoading);
+        Assert.False(viewModel.IsEmpty);
+
+        gate.SetResult();
+        await load;
+
+        Assert.False(viewModel.IsLoading);
+        Assert.True(viewModel.IsEmpty);
+    }
+
+    [Fact]
+    public async Task Load_Failure_ShowsRetryStateAndRetryReloads()
+    {
+        var (viewModel, _, clipSync, _, _) = Create();
+        clipSync.ThrowOnRefresh = new ApiException("server down");
+
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsLoading);
+        Assert.True(viewModel.HasLoadError);
+        Assert.False(viewModel.IsEmpty);
+
+        clipSync.ThrowOnRefresh = null;
+        await viewModel.RetryCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.HasLoadError);
+        Assert.True(viewModel.IsEmpty);
+        Assert.Equal(2, clipSync.RefreshCalls);
+    }
+
+    [Fact]
+    public async Task EmptyState_IsHiddenWhenClipsExist()
+    {
+        var (viewModel, _, _, _, _) = Create(clips: [Clip("a")]);
+
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.HasClips);
+        Assert.False(viewModel.IsEmpty);
+    }
+
+    [Fact]
+    public async Task Submit_WhitespaceInput_ShowsInputErrorAndDoesNotCreate()
+    {
+        var (viewModel, api, _, _, _) = Create();
+        viewModel.Input = "   ";
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.HasInputError);
+        Assert.Equal(0, api.CreateCalls);
+
+        viewModel.Input = "hello";
+
+        Assert.False(viewModel.HasInputError);
+    }
+
+    [Fact]
+    public async Task Submit_WhileInFlight_ShowsLoadingStateAndPreventsDoubleSubmit()
+    {
+        var gate = new TaskCompletionSource<ClipDto?>();
+        var (viewModel, api, _, _, _) = Create();
+        api.CreateGate = gate;
+        viewModel.Input = "hello";
+
+        var first = viewModel.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsBusy);
+        Assert.False(viewModel.IsSubmitEnabled);
+        Assert.Equal("Sending…", viewModel.SubmitLabel);
+
+        viewModel.SubmitCommand.Execute(null);
+
+        Assert.Equal(1, api.CreateCalls);
+
+        gate.SetResult(null);
+        await first;
+
+        Assert.False(viewModel.IsBusy);
+        Assert.True(viewModel.IsSubmitEnabled);
+        Assert.Equal("Send", viewModel.SubmitLabel);
+    }
+
+    [Fact]
+    public async Task RemoteClip_ShowsInAppToast()
+    {
+        var gate = new TaskCompletionSource();
+        var notifier = new FakeRemoteClipNotifier();
+        var (viewModel, _, _, _, _) = Create(delay: _ => gate.Task, notifier: notifier);
+
+        notifier.RaiseRemoteClipApplied(Clip("from-phone"));
+
+        Assert.True(viewModel.IsToastVisible);
+        Assert.Equal("Clip received from another device", viewModel.ToastMessage);
+
+        gate.SetResult();
+        await WaitUntilAsync(() => !viewModel.IsToastVisible);
+
+        Assert.Null(viewModel.ToastMessage);
+    }
+
+    [Fact]
+    public async Task CopyClip_PulsesDeviceFeedback()
+    {
+        var haptic = new FakeHapticFeedback();
+        var (viewModel, _, _, _, _) = Create(haptic: haptic, clips: [Clip("hello")]);
+
+        await viewModel.CopyClipCommand.ExecuteAsync(viewModel.Clips[0]);
+
+        Assert.Equal(1, haptic.PulseCalls);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 100 && !condition(); attempt++)
+        {
+            await Task.Delay(10);
+        }
+    }
+
     private static (ClipboardViewModel ViewModel, FakeApiClient Api, FakeClipSyncService ClipSync, FakeClipboardService Clipboard, FakeNavigationService Navigation) Create(
         ToastDelay? delay = null,
         FakeAutoSyncSettings? settings = null,
+        FakeRemoteClipNotifier? notifier = null,
+        FakeHapticFeedback? haptic = null,
         params ClipDto[] clips)
     {
         var api = new FakeApiClient();
@@ -319,7 +453,9 @@ public sealed class ClipboardViewModelTests
             navigation,
             delay ?? (_ => Task.CompletedTask),
             new FakeUiDispatcher(),
-            settings ?? new FakeAutoSyncSettings());
+            settings ?? new FakeAutoSyncSettings(),
+            notifier ?? new FakeRemoteClipNotifier(),
+            haptic ?? new FakeHapticFeedback());
         return (viewModel, api, clipSync, clipboard, navigation);
     }
 

@@ -15,9 +15,11 @@ public partial class ClipboardViewModel : ViewModelBase
     private readonly ToastDelay toastDelay;
     private readonly IUiDispatcher dispatcher;
     private readonly IAutoSyncSettings autoSyncSettings;
+    private readonly IHapticFeedback hapticFeedback;
 
     private int toastGeneration;
     private bool loadingAutoSync;
+    private bool loadInFlight;
 
     public ClipboardViewModel(
         IApiClient apiClient,
@@ -26,7 +28,9 @@ public partial class ClipboardViewModel : ViewModelBase
         INavigationService navigation,
         ToastDelay toastDelay,
         IUiDispatcher dispatcher,
-        IAutoSyncSettings autoSyncSettings)
+        IAutoSyncSettings autoSyncSettings,
+        IRemoteClipNotifier remoteClipNotifier,
+        IHapticFeedback hapticFeedback)
     {
         this.apiClient = apiClient;
         this.clipSyncService = clipSyncService;
@@ -35,9 +39,11 @@ public partial class ClipboardViewModel : ViewModelBase
         this.toastDelay = toastDelay;
         this.dispatcher = dispatcher;
         this.autoSyncSettings = autoSyncSettings;
+        this.hapticFeedback = hapticFeedback;
 
         clipSyncService.ClipsChanged += HandleClipsChanged;
         clipSyncService.StatusChanged += HandleStatusChanged;
+        remoteClipNotifier.RemoteClipApplied += HandleRemoteClipApplied;
         Status = clipSyncService.Status;
         RefreshAutoSyncStatus();
         RebuildClips();
@@ -59,6 +65,15 @@ public partial class ClipboardViewModel : ViewModelBase
     public partial string? ErrorMessage { get; set; }
 
     [ObservableProperty]
+    public partial string? InputError { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoading { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string? LoadErrorMessage { get; set; }
+
+    [ObservableProperty]
     public partial bool IsToastVisible { get; set; }
 
     [ObservableProperty]
@@ -75,18 +90,71 @@ public partial class ClipboardViewModel : ViewModelBase
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    public bool HasInputError => !string.IsNullOrEmpty(InputError);
+
+    public bool HasLoadError => !string.IsNullOrEmpty(LoadErrorMessage);
+
     public bool IsConnected => Status == ConnectionStatus.Connected;
 
     public bool IsReconnecting => Status == ConnectionStatus.Reconnecting;
 
+    public bool HasClips => Clips.Count > 0;
+
+    public bool IsEmpty => !IsLoading && !HasLoadError && Clips.Count == 0;
+
+    public bool IsSubmitEnabled => !IsBusy;
+
+    public string SubmitLabel => IsBusy ? "Sending…" : "Send";
+
+    /// <summary>
+    /// Loads the first page of clips for the workspace. The view invokes it when the page is
+    /// attached, which gives the initial loading state something real to show.
+    /// </summary>
     [RelayCommand]
-    private async Task SubmitAsync()
+    private async Task LoadAsync(CancellationToken cancellationToken)
     {
-        if (IsBusy || string.IsNullOrWhiteSpace(Input))
+        if (loadInFlight)
         {
             return;
         }
 
+        loadInFlight = true;
+        IsLoading = true;
+        LoadErrorMessage = null;
+
+        try
+        {
+            await clipSyncService.RefreshAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LoadErrorMessage = "Could not load your clips. Check your connection and try again.";
+        }
+        finally
+        {
+            loadInFlight = false;
+            IsLoading = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task RetryAsync(CancellationToken cancellationToken) => LoadAsync(cancellationToken);
+
+    [RelayCommand]
+    private async Task SubmitAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Input))
+        {
+            InputError = "Type a clip before sending.";
+            return;
+        }
+
+        InputError = null;
         IsBusy = true;
         ErrorMessage = null;
         var content = Input;
@@ -124,18 +192,9 @@ public partial class ClipboardViewModel : ViewModelBase
         }
 
         await clipboardService.SetTextAsync(item.Content);
+        hapticFeedback.Pulse();
 
-        ToastMessage = "Copied";
-        IsToastVisible = true;
-
-        var generation = ++toastGeneration;
-        await toastDelay(CancellationToken.None);
-
-        if (generation == toastGeneration)
-        {
-            IsToastVisible = false;
-            ToastMessage = null;
-        }
+        await ShowToastAsync("Copied");
     }
 
     [RelayCommand]
@@ -147,6 +206,7 @@ public partial class ClipboardViewModel : ViewModelBase
         }
 
         Clips.Remove(item);
+        RaiseClipStateChanged();
 
         try
         {
@@ -184,6 +244,24 @@ public partial class ClipboardViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsReconnecting));
         RefreshAutoSyncStatus();
     }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsSubmitEnabled));
+        OnPropertyChanged(nameof(SubmitLabel));
+    }
+
+    partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(IsEmpty));
+
+    partial void OnLoadErrorMessageChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasLoadError));
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    partial void OnInputChanged(string value) => InputError = null;
+
+    partial void OnInputErrorChanged(string? value) => OnPropertyChanged(nameof(HasInputError));
 
     partial void OnIsAutoSyncEnabledChanged(bool value)
     {
@@ -232,6 +310,24 @@ public partial class ClipboardViewModel : ViewModelBase
 
     private void HandleStatusChanged(object? sender, ConnectionStatus status) => dispatcher.Post(() => Status = status);
 
+    private void HandleRemoteClipApplied(object? sender, ClipDto clip) =>
+        dispatcher.Post(() => _ = ShowToastAsync("Clip received from another device"));
+
+    private async Task ShowToastAsync(string message)
+    {
+        ToastMessage = message;
+        IsToastVisible = true;
+
+        var generation = ++toastGeneration;
+        await toastDelay(CancellationToken.None);
+
+        if (generation == toastGeneration)
+        {
+            IsToastVisible = false;
+            ToastMessage = null;
+        }
+    }
+
     private void RebuildClips()
     {
         Clips.Clear();
@@ -241,5 +337,12 @@ public partial class ClipboardViewModel : ViewModelBase
         }
 
         HasMore = clipSyncService.HasMore;
+        RaiseClipStateChanged();
+    }
+
+    private void RaiseClipStateChanged()
+    {
+        OnPropertyChanged(nameof(HasClips));
+        OnPropertyChanged(nameof(IsEmpty));
     }
 }

@@ -33,7 +33,9 @@ public sealed class AutoSyncToggleTests
             new FakeNavigationService(),
             _ => Task.CompletedTask,
             new FakeUiDispatcher(),
-            settings);
+            settings,
+            new FakeRemoteClipNotifier(),
+            new FakeHapticFeedback());
 
         Assert.True(settings.IsEnabled);
 
