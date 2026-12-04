@@ -250,6 +250,21 @@ public sealed class ClipSyncServiceTests
     }
 
     [Fact]
+    public async Task StartAsync_WhenRealtimeAndApiFail_KeepsCachedClips()
+    {
+        var cached = Clip("cached");
+        var cache = new FakeClipCache { Stored = [cached] };
+        var realtime = new FakeRealtimeClient { ThrowOnConnect = new HttpRequestException("hub unreachable") };
+        var api = new FakeApiClient { ThrowOnGetClips = new ApiException("offline") };
+        var service = Create(api, realtime, cache);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => service.StartAsync(CancellationToken.None));
+
+        Assert.Equal(cached.Id, Assert.Single(service.Clips).Id);
+        Assert.Equal(0, api.GetClipsCalls);
+    }
+
+    [Fact]
     public async Task StartAsync_WhenCacheUnreadable_StillLoadsFromApi()
     {
         var api = new FakeApiClient { ClipsResult = [Clip("fresh")] };

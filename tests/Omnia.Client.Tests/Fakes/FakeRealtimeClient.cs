@@ -21,9 +21,17 @@ public sealed class FakeRealtimeClient : IRealtimeClient
 
     public int DisconnectCalls { get; private set; }
 
+    public Exception? ThrowOnConnect { get; set; }
+
     public Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         ConnectCalls++;
+
+        if (ThrowOnConnect is not null)
+        {
+            return Task.FromException(ThrowOnConnect);
+        }
+
         SetStatus(ConnectionStatus.Connected);
         return Task.CompletedTask;
     }
