@@ -126,6 +126,17 @@ Only files that assert business rules are listed; all pass.
 
 ---
 
+## Delivery gaps P1/P11/P12
+
+| Item | Status | Evidence |
+|---|---|---|
+| P1 — product framing in the README | **Done** | Six explicit sections (problem, target users, benefits, core MVP features, out of scope, success criteria) in [README.MD](README.MD#why-omnia), linked to the architecture and security docs. |
+| P11 — failed-test impact | **Done** | [docs/testing-failure-impact.md](docs/testing-failure-impact.md): what a red test blocks, the CI jobs, a worked failure, and a safe throwaway-branch reproduction. |
+| P12 — risk register | **Done** | [docs/risk-register.md](docs/risk-register.md): device permission, sensitive storage, and logs, each with trigger, exposure, mitigation, residual risk, and owner. Linked from [SECURITY.md](SECURITY.md). |
+| P1–P12 accountability matrix | **Done** | [docs/p1-p12-completion.md](docs/p1-p12-completion.md) — one row per requirement with status, owner, evidence, and residual note. |
+
+---
+
 ## P5 local-data decision
 
 P5's literal local CRUD is **not applicable**: clips are server-authoritative and immutable, and
