@@ -1,12 +1,13 @@
 # Omnia 1.0.0 release artifacts
 
-Both artifacts are built from `release/android-1.0.0` and attached to the
-[`v1.0.0`](https://github.com/Welazure/Omnia/releases/tag/v1.0.0) GitHub release.
+Both artifacts are built from the `v1.0.0` tag. The Android APK includes the
+loopback cleartext/network-security fix; rebuilding from the older `release/android-1.0.0`
+branch (`ae4f3ae`) would reproduce the pre-fix APK that crashes after registration.
 
 | Platform | Asset | Size (bytes) | SHA-256 |
 |---|---|---|---|
 | Windows x64 | `omnia-win-x64-1.0.0.zip` | 74,984,535 | `5f340bfe6a5cd9663cf8ed523fd68ac31be7cd784b3484de1fd6247354699bcd` |
-| Android | `omnia-android-1.0.0.apk` | 48,390,193 | `9b188a49e688167bc5a7c8573a0934b31dbb096d0cca9ba5122eadca2dc9c12c` |
+| Android | `omnia-android-1.0.0.apk` | 29,282,276 | `820a5ef8135968cf905766f3679f28fee8b5e50acbdce0c7fef990e1a89526db` |
 
 Verify a download with:
 
