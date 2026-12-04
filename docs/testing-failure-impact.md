@@ -19,12 +19,12 @@ freeze for that commit.
 
 Defined in `.github/workflows/ci.yml` and `.github/workflows/android-e2e.yml`:
 
-| Job | Trigger | What it runs | Typical time |
-|---|---|---|---|
-| `build-test` | every push to `main`, every PR | Restore/build API + shared client + test projects; `Omnia.Client.Tests`; `Omnia.Api.Tests` (Testcontainers + PostgreSQL 17); Docker-context secret/exclusion check | 3–6 min |
-| `desktop-e2e` | every push to `main`, every PR | `tests/Omnia.E2E.Tests`: real Avalonia headless UI, real Kestrel API, real PostgreSQL 17 container | 10–20 min |
-| `android-e2e` | manual (`workflow_dispatch`) | Builds the APK, starts PostgreSQL + the real API, boots an emulator, runs `scripts/e2e-android.sh` | 20–30 min |
-| `android-release` | manual or `android-build-*` tag | Publishes the APK | ~15 min |
+| Job | Trigger | What it runs |
+|---|---|---|
+| `build-test` | every push to `main`, every PR | Restore/build API + shared client + test projects; `Omnia.Client.Tests`; `Omnia.Api.Tests` (Testcontainers + PostgreSQL 17); Docker-context secret/exclusion check |
+| `desktop-e2e` | every push to `main`, every PR | `tests/Omnia.E2E.Tests`: real Avalonia headless UI, real Kestrel API, real PostgreSQL 17 container |
+| `android-e2e` | manual (`workflow_dispatch`) | Builds the APK, starts PostgreSQL + the real API, boots an emulator, runs `scripts/e2e-android.sh` |
+| `android-release` | manual or `android-build-*` tag | Publishes the APK |
 
 The fast unit suite is deliberately separated from `desktop-e2e` so a UI regression does not hide a unit
 regression, and vice versa. Both PR jobs must be green.
