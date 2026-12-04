@@ -59,6 +59,8 @@ public sealed class ServiceCollectionExtensionsTests
 
         Assert.NotNull(provider.GetRequiredService<IClipboardService>());
         Assert.NotNull(provider.GetRequiredService<IUiDispatcher>());
+        Assert.NotNull(provider.GetRequiredService<NotificationDelay>());
+        Assert.NotNull(provider.GetRequiredService<INotificationService>());
         Assert.NotNull(provider.GetRequiredService<ToastDelay>());
         Assert.NotNull(provider.GetRequiredService<ClipboardViewModel>());
         Assert.NotNull(provider.GetRequiredService<AccountViewModel>());

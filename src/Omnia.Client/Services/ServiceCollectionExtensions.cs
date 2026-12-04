@@ -28,6 +28,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRealtimeClient, RealtimeClient>();
         services.AddSingleton<IClipSyncService, ClipSyncService>();
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<NotificationDelay>(_ => (duration, cancellationToken) => Task.Delay(duration, cancellationToken));
+        services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<AvaloniaClipboardService>();
         services.AddSingleton<IClipboardService>(provider => provider.GetRequiredService<AvaloniaClipboardService>());
         services.AddSingleton(typeof(ClipboardCapability), capability);

@@ -48,6 +48,33 @@ public sealed class ClipboardViewModelTests
     }
 
     [Fact]
+    public async Task Submit_CreateFails_PublishesAShellNotification()
+    {
+        var notifications = new FakeNotificationService();
+        var api = new FakeApiClient { ThrowOnCreate = new HttpRequestException("offline") };
+        var viewModel = new ClipboardViewModel(
+            api,
+            new FakeClipSyncService(),
+            new FakeClipboardService(),
+            new FakeNavigationService(),
+            _ => Task.CompletedTask,
+            new FakeUiDispatcher(),
+            new FakeAutoSyncSettings(),
+            new FakeRemoteClipNotifier(),
+            new FakeHapticFeedback(),
+            notifications)
+        {
+            Input = "hello"
+        };
+
+        await viewModel.SubmitCommand.ExecuteAsync(null);
+
+        var notification = Assert.Single(notifications.Notifications);
+        Assert.True(notification.IsError);
+        Assert.Equal("hello", viewModel.Input);
+    }
+
+    [Fact]
     public async Task Submit_OversizedInput_RejectsWithoutUploadAndKeepsInput()
     {
         var (viewModel, api, _, _, _) = Create();
@@ -455,7 +482,8 @@ public sealed class ClipboardViewModelTests
             new FakeUiDispatcher(),
             settings ?? new FakeAutoSyncSettings(),
             notifier ?? new FakeRemoteClipNotifier(),
-            haptic ?? new FakeHapticFeedback());
+            haptic ?? new FakeHapticFeedback(),
+            new FakeNotificationService());
         return (viewModel, api, clipSync, clipboard, navigation);
     }
 

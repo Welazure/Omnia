@@ -185,6 +185,47 @@ public sealed class DesktopUiE2ETests
         });
     }
 
+    [Fact]
+    public async Task Register_ServerDown_ShowsNotificationAndKeepsTheFormUsable()
+    {
+        // Port 1 is closed, which is the same failure the client sees when the API is stopped.
+        using var session = new DesktopSession("http://127.0.0.1:1");
+        var window = session.Host.Window;
+
+        await session.Host.InvokeAsync(async () =>
+        {
+            await WaitForLoginAsync(window);
+
+            if (UiDriver.TryButton(window, "No account? Sign up") is { } toggle)
+            {
+                UiDriver.Click(window, toggle);
+                await UiDriver.WaitForAsync(
+                    window,
+                    () => UiDriver.TryButton(window, "Sign up") is not null,
+                    "registration mode");
+            }
+
+            UiDriver.SetText(window, UiDriver.TextBox(window, "Email"), NewEmail());
+            UiDriver.SetText(window, UiDriver.TextBox(window, "Password"), DesktopSession.Password);
+            UiDriver.Click(window, UiDriver.Button(window, "Sign up"));
+
+            await UiDriver.WaitForAsync(
+                window,
+                () => HasNotification(window, "Could not reach the server."),
+                "the transport failure notification");
+
+            // The app is alive, the login page is still shown, and the form can be submitted again.
+            Assert.NotEmpty(UiDriver.Descendants<LoginView>(window));
+            var submit = UiDriver.Button(window, "Sign up");
+            Assert.True(submit.IsEnabled);
+        });
+    }
+
+    private static bool HasNotification(Window window, string message) =>
+        UiDriver.Descendants<NotificationHost>(window)
+            .SelectMany(host => UiDriver.Descendants<TextBlock>(host))
+            .Any(text => text.Text == message && text.IsEffectivelyVisible);
+
     private static async Task WaitForLoginAsync(Window window) =>
         await UiDriver.WaitForAsync(
             window,

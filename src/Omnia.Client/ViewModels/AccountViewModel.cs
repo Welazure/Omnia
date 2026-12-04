@@ -10,17 +10,20 @@ public partial class AccountViewModel : ViewModelBase
     private readonly ITokenStore tokenStore;
     private readonly IClipSyncService clipSyncService;
     private readonly INavigationService navigation;
+    private readonly INotificationService notifications;
 
     public AccountViewModel(
         IApiClient apiClient,
         ITokenStore tokenStore,
         IClipSyncService clipSyncService,
-        INavigationService navigation)
+        INavigationService navigation,
+        INotificationService notifications)
     {
         this.apiClient = apiClient;
         this.tokenStore = tokenStore;
         this.clipSyncService = clipSyncService;
         this.navigation = navigation;
+        this.notifications = notifications;
     }
 
     [ObservableProperty]
@@ -44,9 +47,13 @@ public partial class AccountViewModel : ViewModelBase
             var user = await apiClient.GetMeAsync(cancellationToken);
             Email = user?.Email;
         }
-        catch (ApiException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
         {
             ErrorMessage = "Could not load your account.";
+            notifications.ShowError(ErrorMessage, retry: () => LoadAsync(CancellationToken.None));
         }
         finally
         {
@@ -62,12 +69,29 @@ public partial class AccountViewModel : ViewModelBase
             // Revokes the refresh token server-side; local state is cleared even if the call fails.
             await apiClient.LogoutAsync();
         }
-        catch (ApiException)
+        catch (Exception)
         {
+            // Signing out must always work offline; local state is cleared below.
         }
 
-        await clipSyncService.StopAsync();
-        await tokenStore.ClearTokenAsync();
+        try
+        {
+            await clipSyncService.StopAsync();
+        }
+        catch (Exception)
+        {
+            // The token is already gone, so the connection is unusable either way.
+        }
+
+        try
+        {
+            await tokenStore.ClearTokenAsync();
+        }
+        catch (Exception)
+        {
+            notifications.ShowError("Could not clear the saved session. Try again.");
+        }
+
         navigation.ShowLogin();
     }
 
