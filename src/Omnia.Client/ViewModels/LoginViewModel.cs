@@ -80,6 +80,12 @@ public partial class LoginViewModel : ViewModelBase
         {
             ErrorMessage = exception.Message;
         }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The command runs on the UI thread: an escaping exception kills the process on
+            // Android. Anything unexpected becomes a visible error instead.
+            ErrorMessage = "Could not reach the server. Check your connection and try again.";
+        }
         finally
         {
             IsBusy = false;
