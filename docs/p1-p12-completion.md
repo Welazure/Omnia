@@ -6,7 +6,8 @@ deviation" means the requirement is met in substance but one stated part is deli
 scope" means the requirement does not apply to this product, with the reason recorded.
 
 P4/P7/P8 are delivered by `gaps/ui`; P6/P9 by PR #20 (`gaps/tests`). Merge those PRs before tagging a release; this
-matrix is the cross-PR accountability record, not a claim that every row is already on `main`.
+matrix is the cross-PR accountability record, not a claim that every row is already on `main`. Snapshot:
+2026-12-04, `main` at `91ba58d`; rows citing a branch are verified against that branch at this snapshot.
 
 | P# | Requirement | Status | Owner | Evidence | Residual note |
 |---|---|---|---|---|---|
