@@ -9,6 +9,9 @@
     <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <OmniaApiBaseUrl Condition="'$(OmniaApiBaseUrl)' == ''">http://localhost:8080</OmniaApiBaseUrl>
+    <OmniaAllowInsecureHttp Condition="'$(OmniaAllowInsecureHttp)' == ''">false</OmniaAllowInsecureHttp>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,4 +28,29 @@
   <ItemGroup>
     <ProjectReference Include="..\Omnia.Client\Omnia.Client.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Omnia.Client" RootMode="all" />
+    <TrimmerRootAssembly Include="Omnia.Shared" RootMode="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault"
+                                    Value="true"
+                                    Trim="true" />
+  </ItemGroup>
+
+  <Target Name="GenerateBuildInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_BuildInfoFile>$(IntermediateOutputPath)BuildInfo.g.cs</_BuildInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile
+      File="$(_BuildInfoFile)"
+      Lines="namespace Omnia.Client.Android%3B internal static class BuildInfo { internal const string ApiBaseUrl = &quot;$(OmniaApiBaseUrl)&quot;%3B internal const bool AllowInsecureHttp = $(OmniaAllowInsecureHttp.ToLowerInvariant())%3B }"
+      Overwrite="true" />
+    <ItemGroup>
+      <Compile Include="$(_BuildInfoFile)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
