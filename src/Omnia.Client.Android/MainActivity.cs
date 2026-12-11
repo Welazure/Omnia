@@ -28,6 +28,14 @@ public class MainActivity : AvaloniaMainActivity
         Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
     }
 
+    protected override void OnStop()
+    {
+        base.OnStop();
+
+        // Backgrounding the app hides the clips until biometrics unlock them again.
+        App.Shell?.Lock();
+    }
+
     protected override void OnDestroy()
     {
         if (ReferenceEquals(Current, this))

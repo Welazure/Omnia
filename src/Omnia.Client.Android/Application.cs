@@ -3,6 +3,7 @@ using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Omnia.Client.Android.Services;
 using Omnia.Client.Services;
 
@@ -30,6 +31,7 @@ namespace Omnia.Client.Android
                 // Registered after the shared FileTokenStore, so the Keystore-backed store wins.
                 services.AddSingleton<ITokenStore, AndroidKeystoreTokenStore>();
                 services.AddSingleton<IBiometricAuth, AndroidBiometricAuth>();
+                services.AddLogging(builder => builder.AddProvider(new AndroidLoggerProvider()));
             };
             return base.CustomizeAppBuilder(builder)
             .WithInterFont();

@@ -317,6 +317,11 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     {
         try
         {
+            if (isLocked)
+            {
+                return;
+            }
+
             if (!await ShouldLockAsync(CancellationToken.None))
             {
                 return;

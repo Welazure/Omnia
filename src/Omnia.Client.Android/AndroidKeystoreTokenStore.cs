@@ -159,7 +159,17 @@ public sealed class AndroidKeystoreTokenStore : ITokenStore
             generator.GenerateKey();
         }
 
-        return (ISecretKey)keyStore.GetKey(Alias, null)!;
+        var key = keyStore.GetKey(Alias, null);
+        if (key is null)
+        {
+            throw new InvalidOperationException("The Android Keystore did not return the session key.");
+        }
+
+        // GetKey returns a Java.Security.IKey proxy; the underlying object is a SecretKey.
+        return Java.Lang.Object.GetObject<ISecretKey>(
+                   ((Java.Lang.Object)key).Handle,
+                   global::Android.Runtime.JniHandleOwnership.DoNotTransfer)
+               ?? throw new InvalidOperationException("The Android Keystore key is not a secret key.");
     }
 
     private static void RestrictFile(string path)
