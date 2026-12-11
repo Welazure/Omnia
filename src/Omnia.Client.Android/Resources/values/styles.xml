@@ -8,5 +8,8 @@
     <item name="android:windowActionBar">false</item>
     <item name="android:windowBackground">@drawable/splash_screen</item>
     <item name="android:windowNoTitle">true</item>
+    <item name="android:statusBarColor">#0B0B10</item>
+    <item name="android:navigationBarColor">#0B0B10</item>
+    <item name="android:windowLightStatusBar">false</item>
   </style>
 </resources>
