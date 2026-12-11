@@ -10,7 +10,7 @@
 |---|---|---|---|
 | A01 | Broken Access Control | **Mitigated** | No admin surface; every clip query is user-scoped and tested. |
 | A02 | Cryptographic Failures | **Partial** | TLS, DPAPI/AES-GCM, PBKDF2, refresh-token hashing; browser tokens are plaintext `sessionStorage`; DB at-rest encryption is delegated. |
-| A03 | Injection | **Mitigated** | EF Core parameterization, no raw SQL, input validation, 8 KiB cap, logs redact query/body. |
+| A03 | Injection | **Mitigated** | EF Core parameterization, no user-controlled raw SQL (the only raw SQL is a constant `SELECT 1` health probe), input validation, 8 KiB cap, logs redact query/body. |
 | A04 | Insecure Design | **Partial** | Server-authoritative design, short tokens, rotation, revocation; no formal threat model/abuse cases. |
 | A05 | Security Misconfiguration | **Partial** | Secrets validated, non-root/read-only API, loopback binds, CORS allow-list; web host lacks CSP/HSTS; demo uses a third-party tunnel. |
 | A06 | Vulnerable and Outdated Components | **Partial** | No vulnerable NuGet packages; no container image scan or SBOM; base images use tags. |
@@ -35,7 +35,7 @@
 
 ## A03 — Injection
 
-- EF Core LINQ only; no raw SQL or string-built queries.
+- EF Core LINQ for all user-facing queries; no user-controlled raw SQL or string-built queries. The only raw SQL is the constant readiness probe `ExecuteSqlRawAsync("SELECT 1")`, which takes no input.
 - Input validation: 8 KiB clip cap, 30 KiB broadcast cap, 8–128 character password, 254-character email, bounded page sizes.
 - Request logs contain method, path without query, status, duration, and a hashed user id; tokens/bodies are not logged.
 - No shell/process execution with user input.
