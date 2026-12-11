@@ -1,3 +1,19 @@
+## Current verification (2026-12-11, `main`)
+
+| Suite | Result |
+|---|---|
+| `Omnia.Client.Tests` | **244 passed, 0 failed** |
+| `Omnia.Api.Tests` | **106 passed, 0 failed** |
+| Total | **350 tests, 0 failed** |
+| `Omnia.E2E.Tests` | **8 passed, 0 failed** (desktop UI, real API + PostgreSQL) |
+| Android smoke E2E | **PASS** on `omnia-android-1.0.0.apk` (`79f2366f…`, emulator-5554, 2026-12-11) |
+| Desktop ↔ Android sync | **Manual PASS**: an Android clip appeared on Desktop and a Desktop clip/clipboard appeared on Android (same account, 2026-12-11) |
+
+The client suite grew from 163 to 244 after the encrypted read cache, offline cold start, and
+crash-notification work. The run below is the original `v1.0_dev` snapshot and is kept as history.
+
+---
+
 # Fresh-Clone Verification — v1.0_dev
 
 **Date:** 2026-12-04  
