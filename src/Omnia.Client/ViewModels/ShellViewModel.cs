@@ -274,6 +274,8 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     private static bool IsCallerCancellation(Exception exception, CancellationToken cancellationToken) =>
         exception is OperationCanceledException && cancellationToken.IsCancellationRequested;
 
+    public void ShowWorkspace() => NavigateToWorkspace();
+
     public void ShowLogin()
     {
         StopAutoSync();

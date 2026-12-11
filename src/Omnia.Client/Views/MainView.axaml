@@ -7,7 +7,7 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="Omnia.Client.Views.MainView"
              x:DataType="vm:ShellViewModel"
-             Background="#000000">
+             Background="{StaticResource OmniaBackgroundBrush}">
     <Panel>
         <ContentControl Content="{Binding CurrentPage}"
                         IsVisible="{Binding !IsInitializing}" />
@@ -17,12 +17,13 @@
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     AutomationProperties.Name="Connecting">
-            <ProgressBar IsIndeterminate="True"
+            <ProgressBar Classes="omnia"
+                         IsIndeterminate="True"
                          Width="180"
                          Height="4"
                          AutomationProperties.Name="Connecting to Omnia" />
             <TextBlock Text="Connecting…"
-                       Foreground="#9E9E9E"
+                       Classes="caption"
                        HorizontalAlignment="Center" />
         </StackPanel>
     </Panel>

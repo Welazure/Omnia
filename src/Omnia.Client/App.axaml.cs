@@ -14,6 +14,9 @@ public partial class App : Application
 {
     public static Action<ApiOptions>? ConfigureClient { get; set; }
 
+    /// <summary>The live shell, for platform back handling on Android.</summary>
+    public static ShellViewModel? Shell { get; private set; }
+
     public static Action<IServiceCollection>? ConfigurePlatformServices { get; set; }
 
     public static ClipboardCapability ClipboardCapability { get; set; } = ClipboardCapability.Supported;
@@ -45,6 +48,7 @@ public partial class App : Application
         services = collection.BuildServiceProvider();
 
         var shell = services.GetRequiredService<ShellViewModel>();
+        Shell = shell;
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger<App>();
         var clipboard = services.GetRequiredService<AvaloniaClipboardService>();
 

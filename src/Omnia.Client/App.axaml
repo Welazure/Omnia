@@ -10,14 +10,126 @@
 
     <Application.Resources>
         <ResourceDictionary>
-            <SolidColorBrush x:Key="OmniaBackgroundBrush" Color="#000000" />
-            <SolidColorBrush x:Key="OmniaForegroundBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="OmniaMutedBrush" Color="#9E9E9E" />
-            <SolidColorBrush x:Key="OmniaSurfaceBrush" Color="#121212" />
+            <Color x:Key="OmniaBackgroundColor">#0B0B10</Color>
+            <Color x:Key="OmniaSurfaceColor">#15151D</Color>
+            <Color x:Key="OmniaSurfaceAltColor">#1D1D28</Color>
+            <Color x:Key="OmniaBorderColor">#2A2A38</Color>
+            <Color x:Key="OmniaForegroundColor">#F5F5F7</Color>
+            <Color x:Key="OmniaMutedColor">#9A9AA8</Color>
+            <Color x:Key="OmniaAccentColor">#6C8CFF</Color>
+            <Color x:Key="OmniaDangerColor">#FF6B6B</Color>
+            <Color x:Key="OmniaSuccessColor">#4CD07D</Color>
+            <Color x:Key="OmniaWarningColor">#F5A524</Color>
+
+            <SolidColorBrush x:Key="OmniaBackgroundBrush" Color="{StaticResource OmniaBackgroundColor}" />
+            <SolidColorBrush x:Key="OmniaSurfaceBrush" Color="{StaticResource OmniaSurfaceColor}" />
+            <SolidColorBrush x:Key="OmniaSurfaceAltBrush" Color="{StaticResource OmniaSurfaceAltColor}" />
+            <SolidColorBrush x:Key="OmniaBorderBrush" Color="{StaticResource OmniaBorderColor}" />
+            <SolidColorBrush x:Key="OmniaForegroundBrush" Color="{StaticResource OmniaForegroundColor}" />
+            <SolidColorBrush x:Key="OmniaMutedBrush" Color="{StaticResource OmniaMutedColor}" />
+            <SolidColorBrush x:Key="OmniaAccentBrush" Color="{StaticResource OmniaAccentColor}" />
+            <SolidColorBrush x:Key="OmniaAccentSoftBrush" Color="#1E2740" />
+            <SolidColorBrush x:Key="OmniaDangerBrush" Color="{StaticResource OmniaDangerColor}" />
+            <SolidColorBrush x:Key="OmniaDangerSoftBrush" Color="#3A1F24" />
+            <SolidColorBrush x:Key="OmniaSuccessBrush" Color="{StaticResource OmniaSuccessColor}" />
+            <SolidColorBrush x:Key="OmniaSuccessSoftBrush" Color="#16301F" />
+            <SolidColorBrush x:Key="OmniaWarningBrush" Color="{StaticResource OmniaWarningColor}" />
+            <SolidColorBrush x:Key="OmniaWarningSoftBrush" Color="#3A2E17" />
         </ResourceDictionary>
     </Application.Resources>
 
     <Application.Styles>
         <FluentTheme />
+
+        <Style Selector="TextBlock.title">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{StaticResource OmniaForegroundBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.subtitle">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{StaticResource OmniaMutedBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.caption">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource OmniaMutedBrush}" />
+        </Style>
+
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{StaticResource OmniaSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OmniaBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+        </Style>
+
+        <Style Selector="Border.clip">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="Border.clip:pointerover">
+            <Setter Property="Background" Value="{StaticResource OmniaSurfaceAltBrush}" />
+        </Style>
+
+        <Style Selector="TextBox.omnia">
+            <Setter Property="Background" Value="{StaticResource OmniaSurfaceAltBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OmniaBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="MinHeight" Value="46" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{StaticResource OmniaForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{StaticResource OmniaForegroundBrush}" />
+            <Setter Property="SelectionBrush" Value="{StaticResource OmniaAccentBrush}" />
+        </Style>
+
+        <Style Selector="TextBox.omnia:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{StaticResource OmniaAccentBrush}" />
+        </Style>
+
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="{StaticResource OmniaAccentBrush}" />
+            <Setter Property="Foreground" Value="#0B0B10" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="18,12" />
+            <Setter Property="MinHeight" Value="46" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#8AA4FF" />
+        </Style>
+
+        <Style Selector="Button.ghost">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource OmniaMutedBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource OmniaSurfaceAltBrush}" />
+        </Style>
+
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="{StaticResource OmniaDangerSoftBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource OmniaDangerBrush}" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="18,12" />
+            <Setter Property="MinHeight" Value="46" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="ProgressBar.omnia">
+            <Setter Property="Foreground" Value="{StaticResource OmniaAccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource OmniaSurfaceAltBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
     </Application.Styles>
 </Application>
