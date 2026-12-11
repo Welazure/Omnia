@@ -87,7 +87,7 @@ The Avalonia shared library holds all Views, ViewModels, and Services. Platform 
 | `Services/` platform implementations | Desktop/browser clipboard and token stores | Platform-specific behavior stays at the edge |
 
 **Why MVVM:** Avalonia is XAML-first, and CommunityToolkit.Mvvm gives source-generated observable properties and
-commands. ViewModels can be tested without a UI process, which is how the 163 client tests run in milliseconds.
+commands. ViewModels can be tested without a UI process, which is how the 244 client tests run in milliseconds.
 
 **Why platform heads are thin:** clipboard access and secure storage differ per OS. The shared library defines
 `IClipboardService` and `ITokenStore`; each head supplies the implementation. Adding a head does not fork the UI.
