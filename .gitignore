@@ -71,3 +71,9 @@ Desktop.ini
 
 # Local backups (never commit dumps)
 backups/
+
+# Published browser client (served by the optional web profile)
+/web/
+
+# CodeGraph index (tooling state)
+.codegraph/
