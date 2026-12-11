@@ -6,29 +6,60 @@
              mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="720"
              x:Class="Omnia.Client.Views.AccountView"
              x:DataType="vm:AccountViewModel"
-             Background="#000000">
-    <StackPanel Width="320"
-                Spacing="16"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center">
-        <TextBlock Text="Account"
-                   FontSize="24"
-                   FontWeight="SemiBold"
-                   Foreground="#FFFFFF"
-                   HorizontalAlignment="Center" />
-        <TextBlock Text="{Binding Email}"
-                   Foreground="#FFFFFF"
-                   TextWrapping="Wrap"
-                   HorizontalAlignment="Center" />
-        <TextBlock Text="{Binding ErrorMessage}"
-                   Foreground="#E06C75"
-                   TextWrapping="Wrap"
-                   IsVisible="{Binding HasError}"
-                   HorizontalAlignment="Center" />
-        <Button Content="Sign out"
-                Command="{Binding SignOutCommand}"
-                IsEnabled="{Binding !IsBusy}"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Center" />
-    </StackPanel>
+             Background="{StaticResource OmniaBackgroundBrush}">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+        <Grid MinHeight="600" Margin="24" RowDefinitions="Auto,*">
+            <Button Grid.Row="0"
+                    Classes="ghost"
+                    Content="Back to clips"
+                    Command="{Binding BackCommand}"
+                    AutomationProperties.Name="Back to clips"
+                    HorizontalAlignment="Left" />
+            <Border Grid.Row="1"
+                    Classes="card"
+                    MaxWidth="360"
+                    Padding="24"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="16">
+                    <Border Width="64" Height="64"
+                            CornerRadius="32"
+                            Background="{StaticResource OmniaAccentSoftBrush}"
+                            HorizontalAlignment="Center">
+                        <Path Data="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5z"
+                              Fill="{StaticResource OmniaAccentBrush}"
+                              Stretch="Uniform"
+                              Width="28"
+                              Height="28"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="Account"
+                               Classes="title"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding Email}"
+                               Foreground="{StaticResource OmniaForegroundBrush}"
+                               TextWrapping="Wrap"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Signed in. Clips are private to this account."
+                               Classes="caption"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Foreground="{StaticResource OmniaDangerBrush}"
+                               TextWrapping="Wrap"
+                               IsVisible="{Binding HasError}"
+                               HorizontalAlignment="Center" />
+                    <Button Content="Sign out"
+                            Command="{Binding SignOutCommand}"
+                            IsEnabled="{Binding !IsBusy}"
+                            Classes="danger"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

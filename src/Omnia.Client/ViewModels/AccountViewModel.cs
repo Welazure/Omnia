@@ -62,6 +62,9 @@ public partial class AccountViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void Back() => navigation.ShowWorkspace();
+
+    [RelayCommand]
     private async Task SignOutAsync()
     {
         try

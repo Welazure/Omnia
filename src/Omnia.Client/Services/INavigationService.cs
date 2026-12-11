@@ -12,6 +12,8 @@ public interface INavigationService
 
     Task ShowWorkspaceAsync(CancellationToken cancellationToken = default);
 
+    void ShowWorkspace();
+
     void ShowLogin();
 
     void ShowAccount();
