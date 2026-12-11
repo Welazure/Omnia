@@ -3,13 +3,15 @@ namespace Omnia.Client.Tests;
 public sealed class ThemeTests
 {
     [Fact]
-    public void App_UsesDarkVariantAndBlackWhiteResources()
+    public void App_UsesDarkVariantAndDesignTokens()
     {
         var xaml = File.ReadAllText(TestPaths.ClientFile("App.axaml"));
 
         Assert.Contains("RequestedThemeVariant=\"Dark\"", xaml);
-        Assert.Contains("#000000", xaml);
-        Assert.Contains("#FFFFFF", xaml);
+        Assert.Contains("OmniaBackgroundColor", xaml);
+        Assert.Contains("#0B0B10", xaml);
+        Assert.Contains("OmniaForegroundColor", xaml);
+        Assert.Contains("#F5F5F7", xaml);
     }
 
     [Theory]
@@ -30,18 +32,18 @@ public sealed class ThemeTests
     {
         var xaml = File.ReadAllText(TestPaths.ClientFile("Views/ClipboardView.axaml"));
 
-        Assert.Contains("#4CAF50", xaml);
+        Assert.Contains("OmniaSuccessBrush", xaml);
         Assert.Contains("IsConnected", xaml);
-        Assert.Contains("#FFA500", xaml);
+        Assert.Contains("OmniaWarningBrush", xaml);
         Assert.Contains("IsReconnecting", xaml);
     }
 
     [Fact]
-    public void ClipboardView_UsesBlackBackground()
+    public void ClipboardView_UsesThemeBackground()
     {
         var xaml = File.ReadAllText(TestPaths.ClientFile("Views/ClipboardView.axaml"));
 
-        Assert.Contains("#000000", xaml);
+        Assert.Contains("OmniaBackgroundBrush", xaml);
     }
 
     [Fact]
