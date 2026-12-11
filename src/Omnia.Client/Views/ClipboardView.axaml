@@ -6,136 +6,168 @@
              mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="720"
              x:Class="Omnia.Client.Views.ClipboardView"
              x:DataType="vm:ClipboardViewModel"
-             Background="#000000">
+             Background="{StaticResource OmniaBackgroundBrush}">
     <Grid RowDefinitions="Auto,Auto,*"
           MaxWidth="760"
           HorizontalAlignment="Center">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="16,12,16,8">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="20,16,20,8">
             <TextBlock Text="Omnia"
-                       Foreground="#FFFFFF"
-                       FontSize="18"
-                       FontWeight="SemiBold"
+                       Foreground="{StaticResource OmniaForegroundBrush}"
+                       FontSize="22"
+                       FontWeight="Bold"
                        VerticalAlignment="Center" />
             <Border Grid.Column="1"
-                    Width="9" Height="9" CornerRadius="5"
-                    Background="#4CAF50"
+                    CornerRadius="20"
+                    Padding="10,5"
+                    Background="{StaticResource OmniaSuccessSoftBrush}"
                     IsVisible="{Binding IsConnected}"
                     VerticalAlignment="Center"
-                    Margin="0,0,12,0"
-                    AutomationProperties.Name="Connected" />
+                    Margin="0,0,10,0"
+                    AutomationProperties.Name="Connected">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border Width="7" Height="7" CornerRadius="4"
+                            Background="{StaticResource OmniaSuccessBrush}"
+                            VerticalAlignment="Center" />
+                    <TextBlock Text="Live"
+                               FontSize="11"
+                               Foreground="{StaticResource OmniaSuccessBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
             <Border Grid.Column="1"
-                    Width="9" Height="9" CornerRadius="5"
-                    Background="#FFA500"
+                    CornerRadius="20"
+                    Padding="10,5"
+                    Background="{StaticResource OmniaWarningSoftBrush}"
                     IsVisible="{Binding IsReconnecting}"
                     VerticalAlignment="Center"
-                    Margin="0,0,12,0"
-                    AutomationProperties.Name="Reconnecting" />
+                    Margin="0,0,10,0"
+                    AutomationProperties.Name="Reconnecting">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border Width="7" Height="7" CornerRadius="4"
+                            Background="{StaticResource OmniaWarningBrush}"
+                            VerticalAlignment="Center" />
+                    <TextBlock Text="Reconnecting"
+                               FontSize="11"
+                               Foreground="{StaticResource OmniaWarningBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
             <Button Grid.Column="2"
+                    Classes="ghost"
                     Content="Account"
                     Command="{Binding OpenAccountCommand}"
-                    Background="Transparent"
-                    Foreground="#9E9E9E"
-                    Padding="4"
-                    FontSize="12"
                     AutomationProperties.Name="Open account"
                     TabIndex="5" />
         </Grid>
 
-        <Grid Grid.Row="1"
-              Margin="16,4,16,8"
-              RowDefinitions="Auto,Auto,Auto,Auto,Auto"
-              ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Row="0"
-                        Grid.ColumnSpan="2"
-                        Orientation="Horizontal"
-                        Spacing="8">
-                <ToggleSwitch IsChecked="{Binding IsAutoSyncEnabled}"
-                              OnContent=""
-                              OffContent=""
-                              Foreground="#FFFFFF"
-                              VerticalAlignment="Center"
-                              AutomationProperties.Name="Auto-sync clipboard"
-                              TabIndex="0" />
-                <TextBlock Text="{Binding AutoSyncStatusText}"
-                           Foreground="#9E9E9E"
-                           FontSize="12"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-            <TextBox Grid.Row="1"
-                     Grid.Column="0"
-                     x:Name="ClipInput"
-                     Text="{Binding Input}"
-                     PlaceholderText="Type a clip and press Enter"
-                     Background="#121212"
-                     Foreground="#FFFFFF"
-                     AcceptsReturn="False"
-                     KeyDown="OnInputKeyDown"
-                     AutomationProperties.Name="New clip"
-                     TabIndex="1" />
-            <Button Grid.Row="1"
-                    Grid.Column="1"
-                    Content="{Binding SubmitLabel}"
-                    Command="{Binding SubmitCommand}"
-                    IsEnabled="{Binding IsSubmitEnabled}"
-                    IsDefault="True"
-                    Margin="8,0,0,0"
-                    AutomationProperties.Name="Send clip"
-                    TabIndex="2" />
-            <TextBlock Grid.Row="2"
-                       Grid.ColumnSpan="2"
-                       Text="{Binding InputError}"
-                       Foreground="#E06C75"
+        <StackPanel Grid.Row="1"
+                    Margin="20,4,20,10"
+                    Spacing="10">
+            <Border Classes="card" Padding="10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="ClipInput"
+                             Classes="omnia"
+                             Text="{Binding Input}"
+                             PlaceholderText="Type a clip and press Enter"
+                             AcceptsReturn="False"
+                             KeyDown="OnInputKeyDown"
+                             AutomationProperties.Name="New clip"
+                             TabIndex="1" />
+                    <Button Grid.Column="1"
+                            Classes="primary"
+                            Content="{Binding SubmitLabel}"
+                            Command="{Binding SubmitCommand}"
+                            IsEnabled="{Binding IsSubmitEnabled}"
+                            IsDefault="True"
+                            AutomationProperties.Name="Send clip"
+                            TabIndex="2" />
+                </Grid>
+            </Border>
+            <TextBlock Text="Tap a clip to copy · swipe left to delete"
+                       Classes="caption"
+                       HorizontalAlignment="Center" />
+            <Border Classes="card" Padding="14,10">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <ToggleSwitch IsChecked="{Binding IsAutoSyncEnabled}"
+                                  OnContent=""
+                                  OffContent=""
+                                  Foreground="{StaticResource OmniaForegroundBrush}"
+                                  VerticalAlignment="Center"
+                                  AutomationProperties.Name="Auto-sync clipboard"
+                                  TabIndex="0" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="Clipboard sync"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource OmniaForegroundBrush}" />
+                        <TextBlock Text="{Binding AutoSyncStatusText}"
+                                   Classes="caption" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <TextBlock Text="{Binding InputError}"
+                       Foreground="{StaticResource OmniaDangerBrush}"
                        FontSize="12"
                        TextWrapping="Wrap"
-                       Margin="0,4,0,0"
                        IsVisible="{Binding HasInputError}" />
-            <TextBlock Grid.Row="3"
-                       Grid.ColumnSpan="2"
-                       Text="{Binding ErrorMessage}"
-                       Foreground="#E06C75"
+            <TextBlock Text="{Binding ErrorMessage}"
+                       Foreground="{StaticResource OmniaDangerBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
-                       Margin="0,4,0,0"
                        IsVisible="{Binding HasError}"
                        AutomationProperties.Name="Send error" />
-            <ProgressBar Grid.Row="4"
-                         Grid.ColumnSpan="2"
+            <ProgressBar Classes="omnia"
                          IsIndeterminate="True"
                          Height="3"
-                         Margin="0,6,0,0"
                          IsVisible="{Binding IsBusy}"
                          AutomationProperties.Name="Sending clip" />
-        </Grid>
+        </StackPanel>
 
         <Panel Grid.Row="2">
             <ScrollViewer IsVisible="{Binding HasClips}"
                           HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <ItemsControl ItemsSource="{Binding Clips}" Margin="16,0,16,8">
+                    <ItemsControl ItemsSource="{Binding Clips}" Margin="20,0,20,8">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ClipListItem">
-                                <Border Background="#0A0A0A"
-                                        CornerRadius="6"
-                                        Padding="12"
-                                        Margin="0,0,0,8"
-                                        PointerPressed="OnItemPointerPressed"
-                                        PointerMoved="OnItemPointerMoved"
-                                        PointerReleased="OnItemPointerReleased"
-                                        AutomationProperties.Name="{Binding Content}">
-                                    <TextBlock Text="{Binding Content}"
-                                               Foreground="#FFFFFF"
-                                               TextWrapping="Wrap" />
-                                </Border>
+                                <Grid Margin="0,0,0,10">
+                                    <Border Background="{StaticResource OmniaDangerSoftBrush}"
+                                            CornerRadius="16"
+                                            Padding="16,12">
+                                        <TextBlock Text="Delete"
+                                                   Foreground="{StaticResource OmniaDangerBrush}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <Border Classes="card clip"
+                                            Padding="16,14"
+                                            PointerPressed="OnItemPointerPressed"
+                                            PointerMoved="OnItemPointerMoved"
+                                            PointerReleased="OnItemPointerReleased"
+                                            AutomationProperties.Name="{Binding Content}">
+                                        <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+                                            <TextBlock Text="{Binding Content}"
+                                                       Foreground="{StaticResource OmniaForegroundBrush}"
+                                                       FontSize="15"
+                                                       LineHeight="22"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="1"
+                                                       Text="{Binding Timestamp}"
+                                                       Classes="caption" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <Button Content="Load older clips"
                             Command="{Binding LoadMoreCommand}"
                             IsVisible="{Binding HasMore}"
+                            Classes="ghost"
                             HorizontalAlignment="Center"
-                            Background="Transparent"
-                            Foreground="#9E9E9E"
-                            FontSize="12"
                             Margin="0,0,0,16"
                             AutomationProperties.Name="Load older clips"
                             TabIndex="3" />
@@ -147,30 +179,42 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Margin="24">
-                <ProgressBar IsIndeterminate="True"
+                <ProgressBar Classes="omnia"
+                             IsIndeterminate="True"
                              Width="180"
                              Height="4"
                              AutomationProperties.Name="Loading clips" />
                 <TextBlock Text="Loading clips…"
-                           Foreground="#9E9E9E"
+                           Classes="caption"
                            HorizontalAlignment="Center" />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding IsEmpty}"
-                        Spacing="6"
+                        Spacing="10"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
-                        Margin="24"
+                        Margin="32"
                         AutomationProperties.Name="No clips yet">
+                <Border Width="72" Height="72"
+                        CornerRadius="24"
+                        Background="{StaticResource OmniaAccentSoftBrush}"
+                        HorizontalAlignment="Center">
+                    <Path Data="M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1zm1 2v1h4V4h-4zM6 6v14h12V6H6z"
+                          Fill="{StaticResource OmniaAccentBrush}"
+                          Stretch="Uniform"
+                          Width="30"
+                          Height="30"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+                </Border>
                 <TextBlock Text="No clips yet"
-                           Foreground="#FFFFFF"
-                           FontSize="18"
+                           Classes="title"
                            HorizontalAlignment="Center" />
                 <TextBlock Text="Copy something or send a clip and it will appear here."
-                           Foreground="#9E9E9E"
-                           FontSize="12"
+                           Classes="caption"
                            TextAlignment="Center"
                            TextWrapping="Wrap"
+                           MaxWidth="280"
                            HorizontalAlignment="Center" />
             </StackPanel>
 
@@ -180,26 +224,30 @@
                         VerticalAlignment="Center"
                         Margin="24">
                 <TextBlock Text="{Binding LoadErrorMessage}"
-                           Foreground="#E06C75"
+                           Foreground="{StaticResource OmniaDangerBrush}"
                            TextAlignment="Center"
                            TextWrapping="Wrap"
                            AutomationProperties.Name="Clip loading error" />
                 <Button Content="Retry"
                         Command="{Binding RetryCommand}"
+                        Classes="primary"
                         HorizontalAlignment="Center"
                         AutomationProperties.Name="Retry loading clips"
                         TabIndex="4" />
             </StackPanel>
 
             <Border IsVisible="{Binding IsToastVisible}"
-                    Background="#1E1E1E"
-                    CornerRadius="6"
-                    Padding="14,8"
+                    Background="{StaticResource OmniaSurfaceAltBrush}"
+                    BorderBrush="{StaticResource OmniaBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="16,10"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
-                    Margin="0,0,0,24"
+                    Margin="20,0,20,24"
                     AutomationProperties.Name="{Binding ToastMessage}">
-                <TextBlock Text="{Binding ToastMessage}" Foreground="#FFFFFF" />
+                <TextBlock Text="{Binding ToastMessage}"
+                           Foreground="{StaticResource OmniaForegroundBrush}" />
             </Border>
         </Panel>
     </Grid>
