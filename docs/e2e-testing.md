@@ -52,6 +52,9 @@ configuration (`Debug` by default, or `dotnet test -c Release`).
    toggle is still off (the persisted token also restores the session).
 6. **Empty/whitespace input creates no clip** — submit empty and whitespace-only text through the
    real input and assert the list stays empty.
+7. **Server down at sign-up** — a stopped API shows the notification and leaves the form usable.
+8. **Offline cold start** — a restarted app with an unreachable API paints the cached workspace
+   instead of dropping to the login page.
 
 ### How it works
 
@@ -93,6 +96,13 @@ The suite uses only two production seams, both minimal:
   headless platform and the `App` statics are process-wide.
 - Assertions are made against the visual tree; there is no pixel/screenshot comparison. The Android
   script captures a screenshot for diagnostics.
+
+## Manual cross-device check
+
+The automated suites are per-head. A manual check on 2026-12-11 signed the Android emulator and the
+Desktop client into the same account: a clip created on Android appeared on Desktop without a
+refresh, and a clip created on Desktop appeared on Android. The automated fan-out proof remains
+`ClipSyncLatencyTests` (two SignalR connections, 2-second budget).
 
 ## Android smoke E2E
 
