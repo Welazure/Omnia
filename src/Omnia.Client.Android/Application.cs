@@ -19,6 +19,11 @@ namespace Omnia.Client.Android
         {
             // Android clipboard reads are prompt-gated and may fail, so sync is best effort.
             App.ClipboardCapability = ClipboardCapability.BestEffort;
+            App.ConfigureClient = options =>
+            {
+                options.BaseUrl = BuildInfo.ApiBaseUrl;
+                options.AllowInsecureTransport = BuildInfo.AllowInsecureHttp;
+            };
             App.ConfigurePlatformServices = services =>
                 services.AddSingleton<IHapticFeedback, AndroidHapticFeedback>();
             return base.CustomizeAppBuilder(builder)
