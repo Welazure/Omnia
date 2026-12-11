@@ -67,4 +67,6 @@ public sealed class FakeNavigationService : INavigationService
         UnlockCalls++;
         CurrentPage = new StubViewModel();
     }
+
+    public Task RefreshVaultLockStateAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

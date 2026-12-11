@@ -101,6 +101,7 @@ public partial class AccountViewModel : ViewModelBase
             var next = !BiometricLockEnabled;
             await lockSettings.SetEnabledAsync(next);
             BiometricLockEnabled = next;
+            await navigation.RefreshVaultLockStateAsync();
             ErrorMessage = null;
         }
         catch (Exception)

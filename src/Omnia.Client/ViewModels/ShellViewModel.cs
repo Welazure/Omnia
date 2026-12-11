@@ -29,6 +29,8 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     private readonly IBiometricLockSettings lockSettings;
 
     private bool isLocked;
+    private bool vaultLockActive;
+    private bool pendingLock;
 
     // Cache-first startup finishes after the workspace is visible; tests await this instead of
     // the wall clock. Exceptions are caught inside, so the task never faults.
@@ -100,7 +102,8 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
                 return;
             }
 
-            isLocked = await ShouldLockAsync(cancellationToken);
+            vaultLockActive = await ShouldLockAsync(cancellationToken);
+            isLocked = vaultLockActive;
 
             if (await TryLoadCacheAsync(cancellationToken))
             {
@@ -225,6 +228,8 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 
     private async Task OpenWorkspaceAsync(CancellationToken cancellationToken, bool notifyOnSyncFailure)
     {
+        vaultLockActive = await ShouldLockAsync(cancellationToken);
+
         var token = await tokenStore.GetTokenAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -302,9 +307,35 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 
     public void ShowAccount() => Navigate(pageFactory.CreateAccount());
 
+    public void RequestLock()
+    {
+        if (vaultLockActive && !isLocked)
+        {
+            pendingLock = true;
+        }
+    }
+
+    public void ApplyPendingLock()
+    {
+        if (!pendingLock)
+        {
+            return;
+        }
+
+        pendingLock = false;
+        Lock();
+    }
+
     public void Lock()
     {
-        _ = LockAsync();
+        if (!vaultLockActive || isLocked)
+        {
+            return;
+        }
+
+        isLocked = true;
+        StopAutoSync();
+        Navigate(pageFactory.CreateLock());
     }
 
     public void Unlock()
@@ -313,27 +344,19 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
         NavigateToWorkspace();
     }
 
-    private async Task LockAsync()
+    public async Task RefreshVaultLockStateAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            if (isLocked)
+            vaultLockActive = await ShouldLockAsync(cancellationToken);
+            if (!vaultLockActive)
             {
-                return;
+                isLocked = false;
             }
-
-            if (!await ShouldLockAsync(CancellationToken.None))
-            {
-                return;
-            }
-
-            isLocked = true;
-            StopAutoSync();
-            Navigate(pageFactory.CreateLock());
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not lock the vault.");
+            logger.LogWarning(exception, "Could not read the vault lock state.");
         }
     }
 

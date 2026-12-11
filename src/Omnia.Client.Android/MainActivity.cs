@@ -32,8 +32,14 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnStop();
 
-        // Backgrounding the app hides the clips until biometrics unlock them again.
-        App.Shell?.Lock();
+        // Backgrounding hides the clips; the lock page is applied on resume so the UI is active.
+        App.Shell?.RequestLock();
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        App.Shell?.ApplyPendingLock();
     }
 
     protected override void OnDestroy()

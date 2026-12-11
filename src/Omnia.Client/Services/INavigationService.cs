@@ -21,4 +21,6 @@ public interface INavigationService
     void Lock();
 
     void Unlock();
+
+    Task RefreshVaultLockStateAsync(CancellationToken cancellationToken = default);
 }
