@@ -33,6 +33,13 @@ public sealed class FakeNavigationService : INavigationService
         return Task.CompletedTask;
     }
 
+    public void ShowWorkspace()
+    {
+        ShowWorkspaceCalls++;
+        CurrentPage = new StubViewModel();
+        CurrentPageChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void ShowLogin()
     {
         ShowLoginCalls++;

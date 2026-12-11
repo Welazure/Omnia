@@ -34,6 +34,16 @@ public sealed class AccountViewModelTests
     }
 
     [Fact]
+    public void Back_NavigatesToWorkspace()
+    {
+        var (viewModel, _, _, _, navigation) = Create();
+
+        viewModel.BackCommand.Execute(null);
+
+        Assert.Equal(1, navigation.ShowWorkspaceCalls);
+    }
+
+    [Fact]
     public async Task SignOut_ClearsTokenStopsSyncAndNavigatesToLogin()
     {
         var (viewModel, api, tokenStore, clipSync, navigation) = Create();
