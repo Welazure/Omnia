@@ -121,6 +121,6 @@ intentionally out of scope.
 | Windows Hello | `net10.0-windows10.0.19041.0` build succeeded |
 | Android biometrics / Keystore | `net10.0-android` build succeeded |
 | Web CSP/HSTS | headers verified on sikobe nginx |
-| Release APK | `4be55b7e…`, 48,820,594 bytes |
+| Release APK | `e3b979ed…`, 48,828,786 bytes |
 
-The Android emulator installed the release APK and rendered the login screen; the local login request was blocked by the emulator's `adb reverse` path in this session, so the fingerprint prompt was not exercised. Windows Hello compiled; the prompt requires an enrolled Windows Hello device. The web page reached the Avalonia splash under CSP; the login render was not re-verified after the demo tunnel expired.
+Android sign-in and session persistence were verified on the emulator after fixing the Keystore `IKey` → `ISecretKey` JNI cast; the Account screen reports "Set up a fingerprint or Windows Hello first" because the emulator has no enrolled fingerprint, so the biometric prompt itself was not exercised. Auto-lock is wired to `MainActivity.OnStop` and `MainWindow.Deactivated`. Windows Hello compiled; the prompt requires an enrolled Windows Hello device. The web page reached the Avalonia splash under CSP; the login render was not re-verified after the demo tunnel expired.
