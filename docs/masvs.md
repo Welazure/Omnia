@@ -90,7 +90,7 @@
 
 | Control | Status | Evidence |
 |---|---|---|
-| PRIVACY-1 — data minimization | **Mitigated** | Only email, password hash, refresh-token hash, and clip text are stored; no analytics, advertising, or third-party SDKs. |
+| PRIVACY-1 — data minimization | **Mitigated** | Stores email, password hash, refresh-token hash, clip text, and a client-generated device identifier (`RefreshToken.DeviceId`, `Clip.DeviceId`) used for echo suppression; no analytics, advertising, or third-party SDKs. |
 | PRIVACY-2 — user consent | **Partial** | Account-based use; no tracking consent needed; no in-app privacy notice. |
 | PRIVACY-3 — data deletion | **Partial** | Clips can be deleted; logout clears local session/cache; there is no account-deletion endpoint. |
 | PRIVACY-4 — privacy policy | **Gap** | No privacy policy in the repo; required before store distribution. |
