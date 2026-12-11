@@ -26,8 +26,8 @@ code that resolves it and the test that proves it.
 
 ```bash
 gh issue list --state all --limit 20
-dotnet test tests/Omnia.Client.Tests   # 244 passed
-dotnet test tests/Omnia.Api.Tests      # 106 passed
+dotnet test tests/Omnia.Client.Tests   # 254 passed
+dotnet test tests/Omnia.Api.Tests      # 109 passed
 ```
 
 All 16 issues are `CLOSED / COMPLETED`. The deployment runbook is `deploy/README.md`; the operational entry

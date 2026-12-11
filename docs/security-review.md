@@ -11,14 +11,14 @@ below is reproducible with the commands in this document.
 
 | Requirement | Control | Evidence |
 |---|---|---|
-| **Perlindungan data** | Session token and clip cache encrypted at rest (DPAPI on Windows; AES-GCM with a per-user 0600 key elsewhere); Android app-private storage; cloud backup and device transfer disabled (`allowBackup=false`, `dataExtractionRules`); PostgreSQL loopback-only; request logs redact query/body and hash the user id | `FileTokenStore`, `FileClipCache`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `docker-compose.yml`, `ObservabilityTests` |
+| **Perlindungan data** | Session token and clip cache encrypted at rest (DPAPI on Windows; AES-GCM with a per-user 0600 key elsewhere); Android tokens use the Android Keystore; app-private storage; cloud backup and device transfer disabled (`allowBackup=false`, `dataExtractionRules`); vault lock hides clips until Windows Hello/fingerprint; PostgreSQL loopback-only; request logs redact query/body and hash the user id | `FileTokenStore`, `AndroidKeystoreTokenStore`, `FileClipCache`, `AndroidManifest.xml`, `data_extraction_rules.xml`, `docker-compose.yml`, `ObservabilityTests` |
 | **Sesi pengguna** | 15-minute access token; 48-byte rotating refresh token stored only as SHA-256 hash; session id + token version claims; immediate revocation on logout, logout-all, and password change; 60-second hub token; 5-failure lockout | `AuthService`, `AuthSessionTests`, `JwtTokenTests`, `LoginThrottleTests` |
 | **Komunikasi jaringan** | HTTPS for every non-loopback host; Android cleartext only for loopback; API bound to loopback; CORS allow-list; hub token scoped to the hub | `ApiOptions`, `network_security_config.xml`, `docker-compose.yml`, `CorsTests`, `ClipHubTests` |
-| **Paket aplikasi** | Release-signed APK (`CN=Omnia`, RSA 2048, v1+v2+v3 schemes); `debuggable=false`; `allowBackup=false`; no secrets in the package; network security config | `apksigner verify --print-certs`, `aapt dump xmltree`, `docs/releases.md` |
+| **Paket aplikasi** | Release-signed APK (`CN=Omnia`, RSA 2048, v1+v2+v3 schemes); `debuggable=false`; `allowBackup=false`; `FLAG_SECURE`; no secrets in the package; network security config; vault lock is a local UI gate | `apksigner verify --print-certs`, `aapt dump xmltree`, `docs/releases.md` |
 
 ### Release signing (2026-12-11)
 
-- Artifact: `artifacts/omnia-android-1.0.0-release.apk`, SHA-256 `9b107b9b…`, 48,631,992 bytes.
+- Artifact: `artifacts/omnia-android-1.0.0-release.apk`, SHA-256 `4be55b7e…`, 48,820,594 bytes.
 - Signer: `CN=Omnia, OU=Mobile, O=Omnia, L=Jakarta, ST=Jakarta, C=ID`.
 - Verified schemes: v1 (JAR), v2 (APK Signature Scheme v2), v3; `Verifies`.
 - Manifest: `allowBackup=false`, `dataExtractionRules` present, `networkSecurityConfig` present, `debuggable` absent (release default false).
@@ -27,9 +27,9 @@ below is reproducible with the commands in this document.
 ### Trust model and open gaps
 
 - The public demo URL is a **pinggy HTTPS tunnel**: TLS terminates at pinggy, which forwards over an encrypted SSH tunnel to the server. The relay edge sees plaintext; for production use a named Cloudflare tunnel or self-hosted TLS on the relay.
-- Browser tokens live in plaintext `sessionStorage`; no strict CSP is configured. Short lifetimes, rotation, and revocation reduce the XSS window but do not encrypt the token.
+- Browser tokens live in plaintext `sessionStorage`; CSP/HSTS are now set, but XSS can still read the token. Short lifetimes, rotation, and revocation reduce the window but do not encrypt it.
 - Database at-rest encryption is delegated to PostgreSQL/volume encryption; there is no end-to-end encryption by design.
-- Android backup is disabled, but a rooted device or a compromised app sandbox can still read app-private files.
+- Android backup is disabled, but a rooted device or a compromised app sandbox can still read app-private files; the vault lock is a local UI gate, not a server control.
 
 ## Related analyses
 
@@ -43,8 +43,8 @@ below is reproducible with the commands in this document.
 | Vulnerable NuGet packages | `dotnet list <project> package --vulnerable --include-transitive` | **No vulnerable packages** for API, client, API tests, and client tests |
 | Tracked secrets | `git grep` for JWT/database/private-key patterns | **No tracked secret values**; only documentation placeholders and test values |
 | Environment file | `git check-ignore -v .env` | `.env` is ignored; `.env.example` ships empty secrets |
-| Client tests | `dotnet test tests/Omnia.Client.Tests` | **244 passed, 0 failed** |
-| API tests | `dotnet test tests/Omnia.Api.Tests` | **106 passed, 0 failed** |
+| Client tests | `dotnet test tests/Omnia.Client.Tests` | **254 passed, 0 failed** |
+| API tests | `dotnet test tests/Omnia.Api.Tests` | **109 passed, 0 failed** |
 | Container build context | `.dockerignore` + CI canary test | `.env`, `.git`, `**/bin`, `**/obj` excluded |
 
 Reproduce the package scan:

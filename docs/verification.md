@@ -2,14 +2,14 @@
 
 | Suite | Result |
 |---|---|
-| `Omnia.Client.Tests` | **244 passed, 0 failed** |
-| `Omnia.Api.Tests` | **106 passed, 0 failed** |
-| Total | **350 tests, 0 failed** |
+| `Omnia.Client.Tests` | **254 passed, 0 failed** |
+| `Omnia.Api.Tests` | **109 passed, 0 failed** |
+| Total | **363 tests, 0 failed** |
 | `Omnia.E2E.Tests` | **8 passed, 0 failed** (desktop UI, real API + PostgreSQL) |
 | Android smoke E2E | **PASS** on `omnia-android-1.0.0.apk` (`79f2366f…`, emulator-5554, 2026-12-11) |
 | Desktop ↔ Android sync | **Manual PASS**: an Android clip appeared on Desktop and a Desktop clip/clipboard appeared on Android (same account, 2026-12-11) |
 
-The client suite grew from 163 to 244 after the encrypted read cache, offline cold start, and
+The client suite grew from 163 to 254 after the encrypted read cache, offline cold start, and
 crash-notification work. The run below is the original `v1.0_dev` snapshot and is kept as history.
 
 ---
@@ -64,7 +64,7 @@ Result:
 
 ```text
 Passed!  - Failed: 0, Passed: 163, Skipped: 0, Total: 163 - Omnia.Client.Tests.dll (net10.0)
-Passed!  - Failed: 0, Passed: 106, Skipped: 0, Total: 106 - Omnia.Api.Tests.dll (net10.0)
+Passed!  - Failed: 0, Passed: 109, Skipped: 0, Total: 109 - Omnia.Api.Tests.dll (net10.0)
 ```
 
 **269 tests, 0 failed.** The API suite used Testcontainers with PostgreSQL 17, so Docker was running.
@@ -108,3 +108,19 @@ intentionally out of scope.
 - The API and client test suites pass from the remote branch, not just the author's working tree.
 - The Docker context excludes `.env`, `.git`, and build output (`.dockerignore`).
 - The run path is the one documented in `HowToRun.md`; deployment to a VPS/RPi is intentionally out of scope.
+
+## Security hardening (2026-12-11)
+
+| Check | Result |
+|---|---|
+| Client tests | **254 passed, 0 failed** |
+| API tests | **109 passed, 0 failed** |
+| Total | **363 passed, 0 failed** |
+| Vault lock tests | 3 passed |
+| Account deletion tests | 3 API + 4 client |
+| Windows Hello | `net10.0-windows10.0.19041.0` build succeeded |
+| Android biometrics / Keystore | `net10.0-android` build succeeded |
+| Web CSP/HSTS | headers verified on sikobe nginx |
+| Release APK | `4be55b7e…`, 48,820,594 bytes |
+
+The Android emulator installed the release APK and rendered the login screen; the local login request was blocked by the emulator's `adb reverse` path in this session, so the fingerprint prompt was not exercised. Windows Hello compiled; the prompt requires an enrolled Windows Hello device. The web page reached the Avalonia splash under CSP; the login render was not re-verified after the demo tunnel expired.

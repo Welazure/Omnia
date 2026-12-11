@@ -9,13 +9,13 @@
 | Category | Status | Notes |
 |---|---|---|
 | MASVS-STORAGE | **Partial** | Encrypted app-private token/cache; backups disabled; browser storage is plaintext. |
-| MASVS-CRYPTO | **Partial** | AES-GCM/DPAPI, SHA-256, PBKDF2; no Android Keystore/hardware-backed key. |
+| MASVS-CRYPTO | **Mitigated** | AES-GCM/DPAPI, SHA-256, PBKDF2; Android Keystore token store. |
 | MASVS-AUTH | **Mitigated** | 15-minute JWT, rotating refresh tokens, revocation, lockout, hub token. |
-| MASVS-NETWORK | **Partial** | HTTPS for remote; cleartext loopback only; no certificate pinning. |
-| MASVS-PLATFORM | **Partial** | Only the launcher is exported; no WebView; no `FLAG_SECURE` on clips. |
-| MASVS-CODE | **Partial** | targetSdk 36, secure defaults, no vulnerable NuGet; no container scan/SBOM. |
+| MASVS-NETWORK | **Partial** | HTTPS for remote; cleartext loopback only; optional SPKI pinning. |
+| MASVS-PLATFORM | **Mitigated** | Only the launcher is exported; no WebView; `FLAG_SECURE` and the vault lock protect clips. |
+| MASVS-CODE | **Partial** | targetSdk 36, secure defaults, no vulnerable NuGet; CI SBOM and Trivy image scan. |
 | MASVS-RESILIENCE | **Gap** | No root/tamper/anti-debug/obfuscation; release signing only. |
-| MASVS-PRIVACY | **Partial** | No analytics/third-party SDKs; no account deletion; no privacy policy. |
+| MASVS-PRIVACY | **Mitigated** | No analytics/third-party SDKs; account deletion and a privacy policy are present. |
 
 ## MASVS-STORAGE
 
@@ -31,9 +31,9 @@
 | Control | Status | Evidence |
 |---|---|---|
 | CRYPTO-1 — strong cryptography | **Mitigated** | AES-GCM for local secrets/cache; DPAPI on Windows; PBKDF2-HMAC-SHA256 for passwords; SHA-256 for refresh-token hashes; 48-byte random refresh tokens. |
-| CRYPTO-2 — key management | **Partial** | Per-user 0600 key file in app-private storage; no Android Keystore/StrongBox; no key rotation. |
+| CRYPTO-2 — key management | **Mitigated** | Android tokens use `AndroidKeystoreTokenStore` (AES-GCM key held by the Android Keystore, non-exportable); desktop uses DPAPI or a per-user 0600 key. StrongBox is not required. |
 
-**Gap:** move the Android token key to the Android Keystore for hardware-backed protection.
+**Residual:** no key rotation; StrongBox is not requested.
 
 ## MASVS-AUTH
 
@@ -50,9 +50,9 @@
 | Control | Status | Evidence |
 |---|---|---|
 | NETWORK-1 — TLS for all traffic | **Partial** | HTTPS for every non-loopback host; `ApiOptions` rejects remote plaintext; Android `network_security_config.xml` permits cleartext only for `localhost`/`127.0.0.1`/`::1`; API bound to loopback. |
-| NETWORK-2 — certificate pinning | **Gap** | Not implemented. The app relies on the system trust store; the demo tunnel terminates TLS at pinggy. |
+| NETWORK-2 — certificate pinning | **Partial** | Optional SPKI pinning via `OMNIA_API_CERT_PIN` (SHA-256 hex/base64) in `CertificatePinValidator`; not enabled for the ephemeral tunnel URL. |
 
-**Gap:** certificate pinning is impractical for a self-hosted relay with a changing tunnel URL; for a fixed production host, add pinning or a network security config trust anchor.
+**Residual:** pinning is impractical for a self-hosted relay with a changing tunnel URL; enable it for a fixed production host.
 
 ## MASVS-PLATFORM
 
@@ -60,9 +60,9 @@
 |---|---|---|
 | PLATFORM-1 — IPC | **Mitigated** | Only `MainActivity` is exported (launcher); no other activities/services/receivers; no sensitive data in intents; no deep links. |
 | PLATFORM-2 — WebView | **N/A** | The Android app uses Avalonia native rendering; no WebView. |
-| PLATFORM-3 — UI | **Partial** | Clipboard reads are prompt-gated and best-effort; no overlays; no `FLAG_SECURE`, so clip text can appear in screenshots/recent-apps previews. |
+| PLATFORM-3 — UI | **Mitigated** | Clipboard reads are prompt-gated and best-effort; `MainActivity` sets `FLAG_SECURE` (no screenshots/recents previews); the vault lock hides clips until Windows Hello/fingerprint auth. |
 
-**Gap:** add `WindowManagerFlags.Secure` (`FLAG_SECURE`) to the clip/account screens to block screenshots and recents previews.
+**Residual:** the vault lock is a local UI gate; a rooted device can still read process memory.
 
 ## MASVS-CODE
 
@@ -70,7 +70,7 @@
 |---|---|---|
 | CODE-1 — up-to-date platform | **Mitigated** | minSdk 23, targetSdk 36, .NET 10; no deprecated platform APIs in the app path. |
 | CODE-2 — secure defaults | **Mitigated** | Release-signed APK (`CN=Omnia`, v1+v2+v3); `debuggable=false`; `allowBackup=false`; cleartext restricted to loopback; no secrets in the package. |
-| CODE-3 — vulnerable dependencies | **Partial** | `dotnet list package --vulnerable` reports no vulnerable NuGet packages; no container image scan/SBOM. |
+| CODE-3 — vulnerable dependencies | **Partial** | `dotnet list package --vulnerable` reports no vulnerable NuGet packages; `Microsoft.Bcl.Cryptography` was pinned to 10.0.16; `.github/workflows/security.yml` adds SBOM, Trivy image scan, and the dependency scan. |
 | CODE-4 — input validation | **Mitigated** | 8 KiB clip cap, 30 KiB broadcast cap, 8–128 character password, 254-character email, bounded page sizes; EF Core parameterized queries. |
 
 **Gap:** add SBOM and container image scanning to CI; the Android package itself has no third-party analytics SDKs.
@@ -92,10 +92,10 @@
 |---|---|---|
 | PRIVACY-1 — data minimization | **Mitigated** | Stores email, password hash, refresh-token hash, clip text, and a client-generated device identifier (`RefreshToken.DeviceId`, `Clip.DeviceId`) used for echo suppression; no analytics, advertising, or third-party SDKs. |
 | PRIVACY-2 — user consent | **Partial** | Account-based use; no tracking consent needed; no in-app privacy notice. |
-| PRIVACY-3 — data deletion | **Partial** | Clips can be deleted; logout clears local session/cache; there is no account-deletion endpoint. |
-| PRIVACY-4 — privacy policy | **Gap** | No privacy policy in the repo; required before store distribution. |
+| PRIVACY-3 — data deletion | **Mitigated** | Clips can be deleted; logout clears local session/cache; `POST /auth/delete` (password-confirmed) removes the account, clips, and sessions, and the Account screen exposes it. |
+| PRIVACY-4 — privacy policy | **Mitigated** | `docs/privacy-policy.md` documents data, purpose, retention, and rights. |
 
-**Gap:** add account deletion and a privacy policy before publishing beyond the course/self-hosted context.
+**Residual:** no data export; the policy is a self-hosted template, not legal advice.
 
 ## Android verification commands
 

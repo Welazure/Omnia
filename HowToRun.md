@@ -149,8 +149,8 @@ Expected result on the final v1.0 code:
 
 | Suite | Result |
 |---|---|
-| `Omnia.Client.Tests` | **244 passed, 0 failed** |
-| `Omnia.Api.Tests` | **106 passed, 0 failed** |
+| `Omnia.Client.Tests` | **254 passed, 0 failed** |
+| `Omnia.Api.Tests` | **109 passed, 0 failed** |
 | `Omnia.E2E.Tests` | **8 passed, 0 failed** (Docker required) |
 
 See [checklist_mvp.md](checklist_mvp.md) for how each user story maps to these tests, and

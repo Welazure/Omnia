@@ -24,6 +24,7 @@
 | Daftar klip real-time antar perangkat (SignalR) | Selesai |
 | Buat, copy, hapus klip; validasi input kosong | Selesai |
 | Sinkronisasi clipboard OS dua arah | Desktop: penuh; Android: best-effort; iOS/Browser: manual |
+| Vault lock (Windows Hello / fingerprint) | Selesai: toggle di Account, layar terkunci, unlock biometrik |
 | Toggle pause yang tersimpan | Selesai |
 | Cache baca terenkripsi + cold start offline | Selesai |
 | Self-hosted: PostgreSQL, migrasi, health check | Selesai |
@@ -95,9 +96,9 @@ flowchart LR
 
 | Lapisan | Hasil |
 |---|---|
-| Unit test klien | **244 passed, 0 failed** |
-| Unit/integration test API | **106 passed, 0 failed** |
-| **Total unit test** | **350 passed, 0 failed** |
+| Unit test klien | **254 passed, 0 failed** |
+| Unit/integration test API | **109 passed, 0 failed** |
+| **Total unit test** | **363 passed, 0 failed** |
 | Desktop UI E2E (API + PostgreSQL nyata) | **8 passed, 0 failed** |
 | Android smoke E2E (emulator) | **PASS** pada APK `79f2366f…` |
 | Sinkronisasi Desktop ↔ Android | **Manual PASS** dua arah |
@@ -107,7 +108,7 @@ flowchart LR
 - Android E2E: register → workspace → buat klip terlihat di UI.
 - CI: build, unit test, API test (Testcontainers), Docker context, desktop E2E; workflow Android manual.
 
-**Catatan pembicara:** angka harus persis; sebutkan bahwa 350 adalah unit test, E2E terpisah.
+**Catatan pembicara:** angka harus persis; sebutkan bahwa 363 adalah unit test, E2E terpisah.
 
 ---
 

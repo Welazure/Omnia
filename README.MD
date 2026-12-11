@@ -41,6 +41,7 @@ through a vendor's cloud.
 - An encrypted, bounded local read cache (newest 200 clips, 256 KiB) so the workspace paints the last
   known list before the API answers; the server stays authoritative.
 - Two-way OS clipboard sync on Desktop, best-effort on Android, manual on iOS/Browser; the pause choice persists.
+- Vault lock: Windows Hello on Windows or Android fingerprint/face hides clips until biometric auth; optional per account.
 - Self-hosted stack: PostgreSQL 17, a one-shot migration job, `/live` and `/ready`, a TLS proxy sample,
   backup/restore, and alerts.
 - Limits: 8 KiB per clip, 10,000 clips per account, 90-day retention.
