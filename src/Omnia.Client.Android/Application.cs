@@ -25,7 +25,12 @@ namespace Omnia.Client.Android
                 options.AllowInsecureTransport = BuildInfo.AllowInsecureHttp;
             };
             App.ConfigurePlatformServices = services =>
+            {
                 services.AddSingleton<IHapticFeedback, AndroidHapticFeedback>();
+                // Registered after the shared FileTokenStore, so the Keystore-backed store wins.
+                services.AddSingleton<ITokenStore, AndroidKeystoreTokenStore>();
+                services.AddSingleton<IBiometricAuth, AndroidBiometricAuth>();
+            };
             return base.CustomizeAppBuilder(builder)
             .WithInterFont();
         }

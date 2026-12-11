@@ -17,6 +17,10 @@ public sealed class FakeNavigationService : INavigationService
 
     public int ShowAccountCalls { get; private set; }
 
+    public int LockCalls { get; private set; }
+
+    public int UnlockCalls { get; private set; }
+
     public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task ShowWorkspaceAsync(CancellationToken cancellationToken = default)
@@ -49,6 +53,18 @@ public sealed class FakeNavigationService : INavigationService
     public void ShowAccount()
     {
         ShowAccountCalls++;
+        CurrentPage = new StubViewModel();
+    }
+
+    public void Lock()
+    {
+        LockCalls++;
+        CurrentPage = new StubViewModel();
+    }
+
+    public void Unlock()
+    {
+        UnlockCalls++;
         CurrentPage = new StubViewModel();
     }
 }

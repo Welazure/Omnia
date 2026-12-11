@@ -17,4 +17,6 @@ public interface IAuthService
     Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken);
 
     Task<UserDto?> GetUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<bool> DeleteAccountAsync(Guid userId, DeleteAccountRequest request, CancellationToken cancellationToken);
 }

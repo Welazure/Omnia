@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Omnia.Client.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="720"
+             x:Class="Omnia.Client.Views.LockView"
+             x:DataType="vm:LockViewModel"
+             Background="{StaticResource OmniaBackgroundBrush}">
+    <Grid Margin="24">
+        <Border Classes="card"
+                MaxWidth="360"
+                Padding="24"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center">
+            <StackPanel Spacing="16">
+                <Border Width="64" Height="64"
+                        CornerRadius="32"
+                        Background="{StaticResource OmniaAccentSoftBrush}"
+                        HorizontalAlignment="Center">
+                    <Path Data="M12 17a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm6-6V9a6 6 0 0 0-12 0v2H5v10h14V11h-1zm-2 0H8V9a4 4 0 0 1 8 0v2z"
+                          Fill="{StaticResource OmniaAccentBrush}"
+                          Stretch="Uniform"
+                          Width="28"
+                          Height="28"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="Omnia is locked"
+                           Classes="title"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Unlock to view your clips."
+                           Classes="caption"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding ErrorMessage}"
+                           Foreground="{StaticResource OmniaDangerBrush}"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding HasError}"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center" />
+                <Button Content="Unlock"
+                        Command="{Binding UnlockCommand}"
+                        IsEnabled="{Binding !IsBusy}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        AutomationProperties.Name="Unlock Omnia" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,5 +1,6 @@
 ﻿using System;
 using Avalonia;
+using Microsoft.Extensions.DependencyInjection;
 using Omnia.Client.Services;
 
 namespace Omnia.Client.Desktop;
@@ -14,6 +15,10 @@ sealed class Program
     {
         // Desktop polls the OS clipboard continuously, so it is the fully supported head.
         App.ClipboardCapability = ClipboardCapability.Supported;
+#if WINDOWS
+        App.ConfigurePlatformServices = services =>
+            services.AddSingleton<IBiometricAuth, WindowsHelloBiometricAuth>();
+#endif
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

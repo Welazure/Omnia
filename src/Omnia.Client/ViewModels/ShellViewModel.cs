@@ -25,6 +25,10 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
     private readonly INotificationService notifications;
     private readonly IUiDispatcher dispatcher;
     private readonly ILogger<ShellViewModel> logger;
+    private readonly IBiometricAuth biometricAuth;
+    private readonly IBiometricLockSettings lockSettings;
+
+    private bool isLocked;
 
     // Cache-first startup finishes after the workspace is visible; tests await this instead of
     // the wall clock. Exceptions are caught inside, so the task never faults.
@@ -44,7 +48,9 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
         SessionExpiryState sessionExpiry,
         INotificationService notifications,
         IUiDispatcher dispatcher,
-        ILogger<ShellViewModel> logger)
+        ILogger<ShellViewModel> logger,
+        IBiometricAuth? biometricAuth = null,
+        IBiometricLockSettings? lockSettings = null)
     {
         this.pageFactory = pageFactory;
         this.tokenStore = tokenStore;
@@ -56,6 +62,8 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
         this.notifications = notifications;
         this.dispatcher = dispatcher;
         this.logger = logger;
+        this.biometricAuth = biometricAuth ?? new NoopBiometricAuth();
+        this.lockSettings = lockSettings ?? DisabledBiometricLockSettings.Instance;
 
         clipSyncService.SessionExpired += HandleSessionExpired;
     }
@@ -91,6 +99,8 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
                 ShowLogin();
                 return;
             }
+
+            isLocked = await ShouldLockAsync(cancellationToken);
 
             if (await TryLoadCacheAsync(cancellationToken))
             {
@@ -247,6 +257,13 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 
     private void NavigateToWorkspace()
     {
+        if (isLocked)
+        {
+            // Do not construct the clip workspace or start clipboard polling while locked.
+            Navigate(pageFactory.CreateLock());
+            return;
+        }
+
         // A new session may expire again later; the guard only suppresses duplicate expiries.
         Interlocked.Exchange(ref expiryHandled, 0);
         Navigate(pageFactory.CreateWorkspace());
@@ -278,11 +295,52 @@ public partial class ShellViewModel : ViewModelBase, INavigationService
 
     public void ShowLogin()
     {
+        isLocked = false;
         StopAutoSync();
         Navigate(pageFactory.CreateLogin());
     }
 
     public void ShowAccount() => Navigate(pageFactory.CreateAccount());
+
+    public void Lock()
+    {
+        _ = LockAsync();
+    }
+
+    public void Unlock()
+    {
+        isLocked = false;
+        NavigateToWorkspace();
+    }
+
+    private async Task LockAsync()
+    {
+        try
+        {
+            if (!await ShouldLockAsync(CancellationToken.None))
+            {
+                return;
+            }
+
+            isLocked = true;
+            StopAutoSync();
+            Navigate(pageFactory.CreateLock());
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not lock the vault.");
+        }
+    }
+
+    private async Task<bool> ShouldLockAsync(CancellationToken cancellationToken)
+    {
+        if (!await lockSettings.GetEnabledAsync(cancellationToken))
+        {
+            return false;
+        }
+
+        return await biometricAuth.GetAvailabilityAsync(cancellationToken) == BiometricAvailability.Available;
+    }
 
     private void StartAutoSync()
     {

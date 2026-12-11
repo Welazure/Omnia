@@ -21,4 +21,6 @@ public interface IApiClient
     Task<HubTokenResponse?> CreateHubTokenAsync(CancellationToken cancellationToken = default);
 
     Task LogoutAsync(CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteAccountAsync(string password, CancellationToken cancellationToken = default);
 }

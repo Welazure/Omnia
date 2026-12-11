@@ -11,9 +11,13 @@ public sealed class FakePageFactory : IPageFactory
 
     public ViewModelBase Account { get; set; } = new StubViewModel();
 
+    public ViewModelBase Lock { get; set; } = new StubViewModel();
+
     public ViewModelBase CreateLogin() => Login;
 
     public ViewModelBase CreateWorkspace() => Workspace;
 
     public ViewModelBase CreateAccount() => Account;
+
+    public ViewModelBase CreateLock() => Lock;
 }

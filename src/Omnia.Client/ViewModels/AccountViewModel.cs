@@ -11,19 +11,25 @@ public partial class AccountViewModel : ViewModelBase
     private readonly IClipSyncService clipSyncService;
     private readonly INavigationService navigation;
     private readonly INotificationService notifications;
+    private readonly IBiometricAuth biometricAuth;
+    private readonly IBiometricLockSettings lockSettings;
 
     public AccountViewModel(
         IApiClient apiClient,
         ITokenStore tokenStore,
         IClipSyncService clipSyncService,
         INavigationService navigation,
-        INotificationService notifications)
+        INotificationService notifications,
+        IBiometricAuth? biometricAuth = null,
+        IBiometricLockSettings? lockSettings = null)
     {
         this.apiClient = apiClient;
         this.tokenStore = tokenStore;
         this.clipSyncService = clipSyncService;
         this.navigation = navigation;
         this.notifications = notifications;
+        this.biometricAuth = biometricAuth ?? new NoopBiometricAuth();
+        this.lockSettings = lockSettings ?? DisabledBiometricLockSettings.Instance;
     }
 
     [ObservableProperty]
@@ -35,10 +41,27 @@ public partial class AccountViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
+    [ObservableProperty]
+    public partial string? DeletePassword { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsConfirmingDelete { get; set; }
+
+    [ObservableProperty]
+    public partial bool BiometricLockEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool BiometricAvailable { get; set; }
+
+    [ObservableProperty]
+    public partial string? BiometricStatus { get; set; }
+
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
+        await LoadBiometricStateAsync(cancellationToken);
+
         IsBusy = true;
         ErrorMessage = null;
 
@@ -65,6 +88,101 @@ public partial class AccountViewModel : ViewModelBase
     private void Back() => navigation.ShowWorkspace();
 
     [RelayCommand]
+    private async Task ToggleBiometricLockAsync()
+    {
+        if (!BiometricAvailable && !BiometricLockEnabled)
+        {
+            ErrorMessage = BiometricStatus ?? "Biometric unlock is not available on this device.";
+            return;
+        }
+
+        try
+        {
+            var next = !BiometricLockEnabled;
+            await lockSettings.SetEnabledAsync(next);
+            BiometricLockEnabled = next;
+            ErrorMessage = null;
+        }
+        catch (Exception)
+        {
+            ErrorMessage = "Could not save the vault lock setting.";
+        }
+    }
+
+    [RelayCommand]
+    private void LockNow() => navigation.Lock();
+
+    private async Task LoadBiometricStateAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            BiometricLockEnabled = await lockSettings.GetEnabledAsync(cancellationToken);
+            var availability = await biometricAuth.GetAvailabilityAsync(cancellationToken);
+            BiometricAvailable = availability == BiometricAvailability.Available;
+            BiometricStatus = availability switch
+            {
+                BiometricAvailability.Available => "Windows Hello / fingerprint is available.",
+                BiometricAvailability.NotEnrolled => "Set up a fingerprint or Windows Hello first.",
+                _ => "Biometric unlock is not available on this device."
+            };
+        }
+        catch (Exception)
+        {
+            BiometricAvailable = false;
+            BiometricStatus = "Could not read the vault lock setting.";
+        }
+    }
+
+    [RelayCommand]
+    private void ShowDeleteConfirmation()
+    {
+        IsConfirmingDelete = true;
+        ErrorMessage = null;
+    }
+
+    [RelayCommand]
+    private void CancelDelete()
+    {
+        IsConfirmingDelete = false;
+        DeletePassword = null;
+        ErrorMessage = null;
+    }
+
+    [RelayCommand]
+    private async Task DeleteAccountAsync()
+    {
+        if (string.IsNullOrWhiteSpace(DeletePassword))
+        {
+            ErrorMessage = "Enter your password to delete the account.";
+            return;
+        }
+
+        IsBusy = true;
+        ErrorMessage = null;
+
+        try
+        {
+            if (!await apiClient.DeleteAccountAsync(DeletePassword))
+            {
+                ErrorMessage = "Password is incorrect.";
+                return;
+            }
+
+            await StopSyncAndClearTokenAsync();
+            navigation.ShowLogin();
+        }
+        catch (Exception)
+        {
+            ErrorMessage = "Could not delete the account. Try again.";
+            notifications.ShowError(ErrorMessage, retry: () => DeleteAccountAsync());
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
     private async Task SignOutAsync()
     {
         try
@@ -77,6 +195,12 @@ public partial class AccountViewModel : ViewModelBase
             // Signing out must always work offline; local state is cleared below.
         }
 
+        await StopSyncAndClearTokenAsync();
+        navigation.ShowLogin();
+    }
+
+    private async Task StopSyncAndClearTokenAsync()
+    {
         try
         {
             await clipSyncService.StopAsync();
@@ -94,8 +218,6 @@ public partial class AccountViewModel : ViewModelBase
         {
             notifications.ShowError("Could not clear the saved session. Try again.");
         }
-
-        navigation.ShowLogin();
     }
 
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));

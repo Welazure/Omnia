@@ -54,6 +54,7 @@ public sealed class AuthService(
 
         if (loginThrottle.IsLockedOut(email))
         {
+            logger.LogWarning("Login throttled for {EmailHash}", TokenHashing.Hash(email)[..16]);
             throw new TooManyRequestsException(loginThrottle.RetryAfter(email));
         }
 
@@ -62,6 +63,7 @@ public sealed class AuthService(
         {
             loginThrottle.RecordFailure(email);
             OmniaTelemetry.AuthFailures.Add(1);
+            logger.LogWarning("Authentication failed for {EmailHash}", TokenHashing.Hash(email)[..16]);
             return null;
         }
 
@@ -70,6 +72,7 @@ public sealed class AuthService(
         {
             loginThrottle.RecordFailure(email);
             OmniaTelemetry.AuthFailures.Add(1);
+            logger.LogWarning("Authentication failed for {EmailHash}", TokenHashing.Hash(email)[..16]);
             return null;
         }
 
@@ -180,6 +183,32 @@ public sealed class AuthService(
     {
         var user = await database.Users.FindAsync([userId], cancellationToken);
         return user is null ? null : new UserDto(user.Id, user.Email);
+    }
+
+    public async Task<bool> DeleteAccountAsync(
+        Guid userId,
+        DeleteAccountRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await database.Users.FindAsync([userId], cancellationToken);
+        if (user is null)
+        {
+            return false;
+        }
+
+        var verification = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
+        if (verification == PasswordVerificationResult.Failed)
+        {
+            OmniaTelemetry.AuthFailures.Add(1);
+            logger.LogWarning("Account deletion rejected for user {UserId}", userId);
+            return false;
+        }
+
+        // Clips and refresh tokens cascade from the user row, so one delete revokes every session.
+        database.Users.Remove(user);
+        await database.SaveChangesAsync(cancellationToken);
+        logger.LogInformation("Account deleted for user {UserId}", userId);
+        return true;
     }
 
     private async Task<AuthResponse> CreateSessionAsync(User user, string? deviceId, CancellationToken cancellationToken)

@@ -15,6 +15,11 @@ public sealed class ApiOptions
     /// </summary>
     public bool AllowInsecureTransport { get; set; }
 
+    /// <summary>
+    /// Optional SHA-256 SPKI pin (hex or base64) for a fixed production host. Empty disables pinning.
+    /// </summary>
+    public string? CertificatePin { get; set; }
+
     public Uri BaseUri
     {
         get

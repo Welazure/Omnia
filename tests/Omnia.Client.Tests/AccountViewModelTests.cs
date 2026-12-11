@@ -57,6 +57,62 @@ public sealed class AccountViewModelTests
         Assert.Equal(1, api.LogoutCalls);
     }
 
+    [Fact]
+    public async Task DeleteAccount_RequiresPassword()
+    {
+        var (viewModel, api, _, _, _) = Create();
+
+        await viewModel.DeleteAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal("Enter your password to delete the account.", viewModel.ErrorMessage);
+        Assert.Equal(0, api.DeleteAccountCalls);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_WrongPassword_ShowsErrorAndKeepsSession()
+    {
+        var (viewModel, api, tokenStore, _, navigation) = Create();
+        api.DeleteAccountResult = false;
+        tokenStore.Token = "stored-token";
+        viewModel.DeletePassword = "wrong";
+
+        await viewModel.DeleteAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal("Password is incorrect.", viewModel.ErrorMessage);
+        Assert.Equal(1, api.DeleteAccountCalls);
+        Assert.Equal("stored-token", tokenStore.Token);
+        Assert.Equal(0, navigation.ShowLoginCalls);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_Success_ClearsSessionAndNavigates()
+    {
+        var (viewModel, api, tokenStore, clipSync, navigation) = Create();
+        tokenStore.Token = "stored-token";
+        viewModel.DeletePassword = "correct";
+
+        await viewModel.DeleteAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal("correct", api.LastDeletePassword);
+        Assert.Null(tokenStore.Token);
+        Assert.Equal(1, clipSync.StopCalls);
+        Assert.Equal(1, navigation.ShowLoginCalls);
+        Assert.Null(viewModel.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_ApiFailure_ShowsError()
+    {
+        var (viewModel, api, _, _, navigation) = Create();
+        api.ThrowOnDeleteAccount = new ApiException("server down");
+        viewModel.DeletePassword = "correct";
+
+        await viewModel.DeleteAccountCommand.ExecuteAsync(null);
+
+        Assert.NotNull(viewModel.ErrorMessage);
+        Assert.Equal(0, navigation.ShowLoginCalls);
+    }
+
     private static (AccountViewModel ViewModel, FakeApiClient Api, FakeTokenStore TokenStore, FakeClipSyncService ClipSync, FakeNavigationService Navigation) Create()
     {
         var api = new FakeApiClient();

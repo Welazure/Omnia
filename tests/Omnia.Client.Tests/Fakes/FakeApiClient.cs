@@ -37,6 +37,10 @@ public sealed class FakeApiClient : IApiClient
 
     public Exception? ThrowOnGetClips { get; set; }
 
+    public Exception? ThrowOnDeleteAccount { get; set; }
+
+    public bool DeleteAccountResult { get; set; } = true;
+
     public TaskCompletionSource<AuthResponse?>? LoginGate { get; set; }
 
     public TaskCompletionSource<UserDto?>? GetMeGate { get; set; }
@@ -58,6 +62,10 @@ public sealed class FakeApiClient : IApiClient
     public int HubTokenCalls { get; private set; }
 
     public int LogoutCalls { get; private set; }
+
+    public int DeleteAccountCalls { get; private set; }
+
+    public string? LastDeletePassword { get; private set; }
 
     public string? LastCreateContent { get; private set; }
 
@@ -167,5 +175,14 @@ public sealed class FakeApiClient : IApiClient
     {
         LogoutCalls++;
         return Task.CompletedTask;
+    }
+
+    public Task<bool> DeleteAccountAsync(string password, CancellationToken cancellationToken = default)
+    {
+        DeleteAccountCalls++;
+        LastDeletePassword = password;
+        return ThrowOnDeleteAccount is null
+            ? Task.FromResult(DeleteAccountResult)
+            : Task.FromException<bool>(ThrowOnDeleteAccount);
     }
 }

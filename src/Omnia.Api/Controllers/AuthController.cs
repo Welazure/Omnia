@@ -113,6 +113,25 @@ public sealed class AuthController(
         return NoContent();
     }
 
+    [HttpPost("delete")]
+    public async Task<IActionResult> DeleteAccount(DeleteAccountRequest request, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId)
+        {
+            return Unauthorized();
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length > MaxPasswordLength)
+        {
+            ModelState.AddModelError(nameof(request.Password), "Password is required.");
+            return ValidationProblem(ModelState);
+        }
+
+        return await authService.DeleteAccountAsync(userId, request, cancellationToken)
+            ? NoContent()
+            : Unauthorized(InvalidCredentials());
+    }
+
     [HttpGet("me")]
     public async Task<ActionResult<UserDto>> Me(CancellationToken cancellationToken)
     {

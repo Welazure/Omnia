@@ -9,6 +9,7 @@ public static class ApiRoutes
     public const string LogoutAll = "auth/logout-all";
     public const string Password = "auth/password";
     public const string Me = "auth/me";
+    public const string DeleteAccount = "auth/delete";
     public const string HubToken = "auth/hub-token";
     public const string Clips = "clips";
 

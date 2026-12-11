@@ -52,12 +52,64 @@
                                TextWrapping="Wrap"
                                IsVisible="{Binding HasError}"
                                HorizontalAlignment="Center" />
+                    <TextBlock Text="Vault lock"
+                               Classes="title"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding BiometricStatus}"
+                               Classes="caption"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center" />
+                    <Button Content="Enable vault lock"
+                            Command="{Binding ToggleBiometricLockCommand}"
+                            IsVisible="{Binding !BiometricLockEnabled}"
+                            IsEnabled="{Binding BiometricAvailable}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
+                    <Button Content="Disable vault lock"
+                            Command="{Binding ToggleBiometricLockCommand}"
+                            IsVisible="{Binding BiometricLockEnabled}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
+                    <Button Content="Lock now"
+                            Command="{Binding LockNowCommand}"
+                            IsVisible="{Binding BiometricLockEnabled}"
+                            Classes="ghost"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
                     <Button Content="Sign out"
                             Command="{Binding SignOutCommand}"
                             IsEnabled="{Binding !IsBusy}"
                             Classes="danger"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center" />
+                    <Button Content="Delete account"
+                            Command="{Binding ShowDeleteConfirmationCommand}"
+                            IsVisible="{Binding !IsConfirmingDelete}"
+                            Classes="ghost"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
+                    <StackPanel Spacing="8" IsVisible="{Binding IsConfirmingDelete}">
+                        <TextBlock Text="This permanently deletes your account, clips, and sessions."
+                                   Classes="caption"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center" />
+                        <TextBox Text="{Binding DeletePassword}"
+                                 PasswordChar="●"
+                                 PlaceholderText="Password"
+                                 AutomationProperties.Name="Delete account password" />
+                        <Button Content="Delete permanently"
+                                Command="{Binding DeleteAccountCommand}"
+                                IsEnabled="{Binding !IsBusy}"
+                                Classes="danger"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" />
+                        <Button Content="Cancel"
+                                Command="{Binding CancelDeleteCommand}"
+                                Classes="ghost"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </Grid>

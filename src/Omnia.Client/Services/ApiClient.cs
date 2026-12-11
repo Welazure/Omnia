@@ -96,6 +96,7 @@ public sealed class ApiClient(
             () => TrySendAuthorizedAsync(
                 HttpMethod.Delete,
                 ApiRoutes.Clip(id),
+                null,
                 cancellationToken,
                 HttpStatusCode.NotFound,
                 HttpStatusCode.Unauthorized),
@@ -107,6 +108,16 @@ public sealed class ApiClient(
                 HttpMethod.Get,
                 ApiRoutes.HubToken,
                 null,
+                cancellationToken,
+                HttpStatusCode.Unauthorized),
+            cancellationToken);
+
+    public Task<bool> DeleteAccountAsync(string password, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(
+            () => TrySendAuthorizedAsync(
+                HttpMethod.Post,
+                ApiRoutes.DeleteAccount,
+                () => JsonContent.Create(new DeleteAccountRequest(password)),
                 cancellationToken,
                 HttpStatusCode.Unauthorized),
             cancellationToken);
@@ -159,10 +170,11 @@ public sealed class ApiClient(
     private async Task<bool> TrySendAuthorizedAsync(
         HttpMethod method,
         string route,
+        Func<HttpContent?>? contentFactory,
         CancellationToken cancellationToken,
         params HttpStatusCode[] toleratedStatuses)
     {
-        using var response = await SendAuthorizedAsync(method, route, null, cancellationToken);
+        using var response = await SendAuthorizedAsync(method, route, contentFactory, cancellationToken);
         if (Array.IndexOf(toleratedStatuses, response.StatusCode) >= 0)
         {
             return false;

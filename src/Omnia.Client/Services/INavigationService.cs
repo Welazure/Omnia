@@ -17,4 +17,8 @@ public interface INavigationService
     void ShowLogin();
 
     void ShowAccount();
+
+    void Lock();
+
+    void Unlock();
 }

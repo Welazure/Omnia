@@ -131,6 +131,63 @@ public class AuthSessionTests(PostgresContainerFixture fixture)
         Assert.Equal(HttpStatusCode.OK, await GetMeAsync(client, auth.Token));
     }
 
+    [Fact]
+    public async Task DeleteAccount_WithoutToken_Returns401()
+    {
+        var (factory, client) = await StartAsync();
+        using var _factory = factory;
+
+        var response = await client.PostAsJsonAsync(ApiRoutes.DeleteAccount, new DeleteAccountRequest(Password));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_WrongPassword_Returns401AndKeepsAccount()
+    {
+        var (factory, client) = await StartAsync();
+        using var _factory = factory;
+        var auth = await ApiTestAuth.RegisterAsync(client, "delete-wrong@example.com");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.DeleteAccount)
+        {
+            Content = JsonContent.Create(new DeleteAccountRequest("wrong-password"))
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(request)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await GetMeAsync(client, auth.Token));
+    }
+
+    [Fact]
+    public async Task DeleteAccount_CorrectPassword_RemovesUserClipsAndSessions()
+    {
+        var (factory, client) = await StartAsync();
+        using var _factory = factory;
+        var auth = await ApiTestAuth.RegisterAsync(client, "delete@example.com");
+
+        using var create = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Clips)
+        {
+            Content = JsonContent.Create(new CreateClipRequest("secret", null))
+        };
+        create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        (await client.SendAsync(create)).EnsureSuccessStatusCode();
+
+        using var delete = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.DeleteAccount)
+        {
+            Content = JsonContent.Create(new DeleteAccountRequest(Password))
+        };
+        delete.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(delete)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, await GetMeAsync(client, auth.Token));
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync(ApiRoutes.Refresh, new RefreshRequest(auth.RefreshToken, null))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync(ApiRoutes.Login, new LoginRequest("delete@example.com", Password))).StatusCode);
+    }
+
     private async Task<(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Factory, HttpClient Client)> StartAsync()
     {
         var connectionString = await fixture.CreateDatabaseAsync();

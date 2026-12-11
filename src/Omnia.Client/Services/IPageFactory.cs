@@ -9,4 +9,6 @@ public interface IPageFactory
     ViewModelBase CreateWorkspace();
 
     ViewModelBase CreateAccount();
+
+    ViewModelBase CreateLock();
 }

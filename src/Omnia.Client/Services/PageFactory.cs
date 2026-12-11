@@ -10,4 +10,6 @@ public sealed class PageFactory(IServiceProvider serviceProvider) : IPageFactory
     public ViewModelBase CreateWorkspace() => serviceProvider.GetRequiredService<ClipboardViewModel>();
 
     public ViewModelBase CreateAccount() => serviceProvider.GetRequiredService<AccountViewModel>();
+
+    public ViewModelBase CreateLock() => serviceProvider.GetRequiredService<LockViewModel>();
 }

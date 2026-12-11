@@ -18,14 +18,17 @@ public sealed class AndroidHapticFeedback : IHapticFeedback
         try
         {
             var context = global::Android.App.Application.Context;
-            if (context.GetSystemService(Context.VibratorService) is not Vibrator vibrator || !vibrator.HasVibrator)
+#pragma warning disable CA1422 // VibratorService is the only pre-31 API; the branch below is guarded.
+            var service = context.GetSystemService(Context.VibratorService);
+#pragma warning restore CA1422
+            if (service is not Vibrator vibrator || !vibrator.HasVibrator)
             {
                 return;
             }
 
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
             {
-                vibrator.Vibrate(VibrationEffect.CreateOneShot(PulseMilliseconds, VibrationEffect.DefaultAmplitude));
+                vibrator.Vibrate(VibrationEffect.CreateOneShot(PulseMilliseconds, VibrationEffect.DefaultAmplitude)!);
             }
             else
             {
