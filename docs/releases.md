@@ -10,7 +10,7 @@ crashes after registration.
 | Platform | Asset | Build | Size (bytes) | SHA-256 |
 |---|---|---|---|---|
 | Windows x64 | `omnia-win-x64-1.0.0.zip` | `v1.0.0` tag | 74,984,535 | `5f340bfe6a5cd9663cf8ed523fd68ac31be7cd784b3484de1fd6247354699bcd` |
-| Android (release-signed) | `omnia-android-1.0.0-release.apk` | `main` + hardening | 48,828,786 | `e3b979eda49f503421090f7f3721c6bcfb0c2e3557ac7113baf744a2b1576ff4` |
+| Android (release-signed) | `omnia-android-1.0.0-release.apk` | `main` + hardening | 48,832,882 | `b60b4a5b1abce688caec52f5abc4b4beb770bf377a625d6d919bc09bec7bf9c1` |
 | Android (debug, UI pass) | `omnia-android-1.0.0-main.apk` | `main` + UI pass | 48,631,919 | `79f2366f164fc37cec2bab13c536b3032df8fb22ea80aa5abe3f5fae12a9a2b2` |
 | Android (original) | `omnia-android-1.0.0.apk` | `v1.0.0` tag | 29,282,276 | `820a5ef8135968cf905766f3679f28fee8b5e50acbdce0c7fef990e1a89526db` |
 

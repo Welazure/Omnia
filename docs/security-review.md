@@ -18,7 +18,7 @@ below is reproducible with the commands in this document.
 
 ### Release signing (2026-12-11)
 
-- Artifact: `artifacts/omnia-android-1.0.0-release.apk`, SHA-256 `e3b979ed…`, 48,828,786 bytes.
+- Artifact: `artifacts/omnia-android-1.0.0-release.apk`, SHA-256 `b60b4a5b…`, 48,832,882 bytes.
 - Signer: `CN=Omnia, OU=Mobile, O=Omnia, L=Jakarta, ST=Jakarta, C=ID`.
 - Verified schemes: v1 (JAR), v2 (APK Signature Scheme v2), v3; `Verifies`.
 - Manifest: `allowBackup=false`, `dataExtractionRules` present, `networkSecurityConfig` present, `debuggable` absent (release default false).
