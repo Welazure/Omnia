@@ -8,7 +8,7 @@ automatically in both directions.
 
 | Check | Result |
 |---|---|
-| `dotnet test tests/Omnia.Client.Tests` | **163 passed, 0 failed** |
+| `dotnet test tests/Omnia.Client.Tests` | **244 passed, 0 failed** |
 | `dotnet test tests/Omnia.Api.Tests` | **106 passed, 0 failed** |
 | Backend running | `GET /health` → **200 OK**, `postgres` + `api` healthy |
 | Desktop client | launches, connects to the API |
@@ -155,7 +155,7 @@ Persistence across store recreation is covered by `FileTokenStoreTests`, `FileCl
 
 ```bash
 # 1. tests
-dotnet test tests/Omnia.Client.Tests     # 163 passed
+dotnet test tests/Omnia.Client.Tests     # 244 passed
 dotnet test tests/Omnia.Api.Tests        # 106 passed (Docker must be running)
 
 # 2. runnable app
