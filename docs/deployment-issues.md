@@ -26,7 +26,7 @@ code that resolves it and the test that proves it.
 
 ```bash
 gh issue list --state all --limit 20
-dotnet test tests/Omnia.Client.Tests   # 163 passed
+dotnet test tests/Omnia.Client.Tests   # 244 passed
 dotnet test tests/Omnia.Api.Tests      # 106 passed
 ```
 
