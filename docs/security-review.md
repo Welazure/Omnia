@@ -31,6 +31,11 @@ below is reproducible with the commands in this document.
 - Database at-rest encryption is delegated to PostgreSQL/volume encryption; there is no end-to-end encryption by design.
 - Android backup is disabled, but a rooted device or a compromised app sandbox can still read app-private files.
 
+## Related analyses
+
+- [OWASP Top 10 (2021)](owasp-top10.md)
+- [OWASP MASVS v2.0](masvs.md)
+
 ## 1. Automated checks
 
 | Check | Command | Result |
