@@ -8,6 +8,13 @@ public sealed class ApiOptions
 
     public bool ForceWebSockets { get; set; }
 
+    /// <summary>
+    /// Opt-in escape hatch for a private deployment reached over an encrypted tunnel (for example
+    /// Tailscale) where the browser cannot terminate TLS. Off by default; desktop and Android builds
+    /// never set it.
+    /// </summary>
+    public bool AllowInsecureTransport { get; set; }
+
     public Uri BaseUri
     {
         get
@@ -43,7 +50,7 @@ public sealed class ApiOptions
                 $"OMNIA_API_BASE_URL ('{BaseUrl}') must not contain credentials, a query, or a fragment.");
         }
 
-        if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
+        if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback && !AllowInsecureTransport)
         {
             throw new InvalidOperationException(
                 $"OMNIA_API_BASE_URL ('{BaseUrl}') is plaintext HTTP to a remote host. " +
