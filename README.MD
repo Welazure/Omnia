@@ -318,6 +318,9 @@ Omnia.slnx
 | Fresh-clone build/test/run evidence | [docs/verification.md](docs/verification.md) |
 | Desktop/shared UI and Android E2E suites | [docs/e2e-testing.md](docs/e2e-testing.md) |
 | Operations runbook | [deploy/README.md](deploy/README.md) |
+| Live private deployment (Tailscale) | <http://100.94.4.92:8090> — [docs/deployment-sikobe.md](docs/deployment-sikobe.md) |
+| UI/UX design tokens and interaction rules | [docs/ui-ux.md](docs/ui-ux.md) |
+| Course deliverable matrix (P1–P14) | [docs/course-deliverables.md](docs/course-deliverables.md) |
 
 ## Troubleshooting
 
