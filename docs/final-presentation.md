@@ -40,12 +40,14 @@
 flowchart LR
   D[Desktop Avalonia] --> N[nginx atau tunnel]
   A[Android Avalonia] --> N
+  I[iOS Avalonia] --> N
   W[Browser WASM] --> N
   N --> API[ASP.NET Core API]
   API --> DB[(PostgreSQL 17)]
   API --> H[SignalR hub]
   H --> D
   H --> A
+  H --> I
   H --> W
 ```
 

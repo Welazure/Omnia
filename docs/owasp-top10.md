@@ -1,7 +1,7 @@
 # OWASP Top 10 (2021) Analysis — Omnia
 
 **Date:** 2026-12-11  
-**Scope:** ASP.NET Core API, Avalonia Desktop/Android/Browser clients, nginx/Tailscale/pinggy deployment, PostgreSQL.  
+**Scope:** ASP.NET Core API, Avalonia Desktop/Android/iOS/Browser clients, nginx/Tailscale/pinggy deployment, PostgreSQL.  
 **Method:** static review of code and deployment, unit/integration tests, NuGet vulnerability scan, APK inspection (`apksigner`, `aapt`). This is an engineering self-assessment, not a penetration test or certification.
 
 ## Summary
