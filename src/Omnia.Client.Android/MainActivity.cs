@@ -2,6 +2,7 @@
 using Android.Content.PM;
 using Avalonia;
 using Avalonia.Android;
+using Omnia.Client.ViewModels;
 
 namespace Omnia.Client.Android;
 
@@ -13,4 +14,14 @@ namespace Omnia.Client.Android;
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public class MainActivity : AvaloniaMainActivity
 {
+    public override void OnBackPressed()
+    {
+        if (App.Shell?.CurrentPage is AccountViewModel)
+        {
+            App.Shell.ShowWorkspace();
+            return;
+        }
+
+        base.OnBackPressed();
+    }
 }
