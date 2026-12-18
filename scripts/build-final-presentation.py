@@ -182,11 +182,6 @@ def add_box(slide, x, y, w, h, title, sub=None, title_size=12.5):
         add_text(slide, x + 0.1, y + 0.42, w - 0.2, 0.24, sub, 8.5, MUTED, align=PP_ALIGN.CENTER)
 
 
-def add_chip(slide, x, y, w, h, text, fg, line=None, fill=SURFACE2):
-    add_card(slide, x, y, w, h, fill=fill, line=line or BORDER, radius=0.5, line_width=0.75)
-    add_text(slide, x, y, w, h, text, 9, fg, bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
-
-
 def add_numbered_step(slide, x, y, n, runs, size=11.5):
     circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y + 0.02), Inches(0.27), Inches(0.27))
     circle.fill.solid()
@@ -235,9 +230,6 @@ def build():
     add_text(s, 0.68, 2.82, 7.0, 1.25, "Sinkronkan clipboard\nantar perangkat Anda.", 32, TEXT, bold=True, line_spacing=1.05)
     add_text(s, 0.7, 4.35, 6.6, 0.8,
              "Copy di satu perangkat, tempel di perangkat lain.\nSinkron real-time, tanpa pairing, bisa di-host sendiri.", 13.5, MUTED, line_spacing=1.2)
-    add_chip(s, 0.7, 5.45, 1.55, 0.38, "Self-hosted", GREEN, line=RGBColor(0x1F, 0x5A, 0x46))
-    add_chip(s, 2.38, 5.45, 1.95, 0.38, "Real-time SignalR", ACCENT, line=RGBColor(0x2A, 0x38, 0x6A))
-    add_chip(s, 4.46, 5.45, 1.5, 0.38, "Teks 8 KiB", AMBER, line=RGBColor(0x5C, 0x47, 0x16))
     add_text(s, 0.7, 6.75, 6.5, 0.25, "Omnia v1.0 · 2026", 9.5, DIM)
 
     add_card(s, 8.25, 1.35, 4.45, 4.95, fill=SURFACE, line=BORDER, radius=0.1)
@@ -385,7 +377,6 @@ def build():
     add_card(s, 0.6, 1.85, 7.7, 0.78, fill=SURFACE2, line=ACCENT, radius=0.12, line_width=1.0)
     add_text(s, 0.8, 1.93, 2.5, 0.2, "URL DEMO", 8.5, DIM, bold=True)
     add_text(s, 0.8, 2.12, 6.5, 0.4, "https://lead-combines-sees-criterion.trycloudflare.com", 14.5, TEXT, bold=True, font=MONO)
-    add_chip(s, 7.55, 2.07, 0.58, 0.3, "LIVE", GREEN, line=RGBColor(0x1F, 0x5A, 0x46), fill=RGBColor(0x0E, 0x2A, 0x22))
     add_text(s, 0.62, 2.75, 7.7, 0.28,
              "Akun demo: cf-e2e-1797516703@example.com  ·  correct-horse-battery-staple", 10, MUTED, font=MONO)
     steps = [
@@ -585,13 +576,12 @@ def build():
     add_text(s, 0.68, 3.02, 7.0, 1.1, "Sinkronkan clipboard\nantar perangkat Anda.", 26, MUTED, line_spacing=1.1)
     add_text(s, 0.7, 4.55, 11.5, 0.3, "Demo: https://lead-combines-sees-criterion.trycloudflare.com", 12, ACCENT, font=MONO)
     add_text(s, 0.7, 6.35, 8, 0.25, "Presentasi Proyek Akhir · Rekayasa Perangkat Lunak · 2026", 9.5, DIM)
-    add_card(s, 8.55, 1.5, 4.1, 3.6, fill=SURFACE, line=BORDER, radius=0.1)
+    add_card(s, 8.55, 1.5, 4.1, 3.1, fill=SURFACE, line=BORDER, radius=0.1)
     add_text(s, 8.85, 1.75, 3.5, 0.25, "LIVE DEMO", 9, ACCENT, bold=True)
     add_text(s, 8.85, 2.15, 3.5, 0.35, "3 klien · 1 akun", 18, TEXT, bold=True)
     add_text(s, 8.85, 2.7, 3.5, 1.8,
              "Web, Android, dan Desktop tersinkron lewat Cloudflare HTTPS.\n\nVault lock: fingerprint dan Windows Hello.",
              11, MUTED, line_spacing=1.25)
-    add_chip(s, 8.85, 4.45, 0.9, 0.32, "LIVE", GREEN, line=RGBColor(0x1F, 0x5A, 0x46), fill=RGBColor(0x0E, 0x2A, 0x22))
 
     for idx, slide in enumerate(prs.slides, start=1):
         if idx not in (1, 11):
