@@ -1,16 +1,18 @@
-## Current verification (2026-12-11, `main`)
+## Current verification (2026-12-18, `main`)
 
 | Suite | Result |
 |---|---|
-| `Omnia.Client.Tests` | **254 passed, 0 failed** |
+| `Omnia.Client.Tests` | **257 passed, 0 failed** |
 | `Omnia.Api.Tests` | **109 passed, 0 failed** |
-| Total | **363 tests, 0 failed** |
+| Total | **366 tests, 0 failed** |
 | `Omnia.E2E.Tests` | **8 passed, 0 failed** (desktop UI, real API + PostgreSQL) |
-| Android smoke E2E | **PASS** on `omnia-android-1.0.0.apk` (`79f2366f…`, emulator-5554, 2026-12-11) |
+| Android smoke E2E | **PASS** on the release-signed tunnel APK (emulator-5554, 2026-12-17) |
+| Cloudflare E2E | **PASS**: web, Android, and desktop sign-in, real-time sync, validation (2026-12-17) |
+| Biometric vault lock | **PASS**: Android fingerprint and Windows Hello lock/unlock/auto-lock (2026-12-18) |
 | Desktop ↔ Android sync | **Manual PASS**: an Android clip appeared on Desktop and a Desktop clip/clipboard appeared on Android (same account, 2026-12-11) |
 
-The client suite grew from 163 to 254 after the encrypted read cache, offline cold start, and
-crash-notification work. The run below is the original `v1.0_dev` snapshot and is kept as history.
+The client suite grew from 163 to 257 after the encrypted read cache, offline cold start,
+crash-notification work, and corrupt-token recovery tests. The run below is the original `v1.0_dev` snapshot and is kept as history.
 
 ---
 
@@ -109,18 +111,18 @@ intentionally out of scope.
 - The Docker context excludes `.env`, `.git`, and build output (`.dockerignore`).
 - The run path is the one documented in `HowToRun.md`; deployment to a VPS/RPi is intentionally out of scope.
 
-## Security hardening (2026-12-11)
+## Security hardening (2026-12-18)
 
 | Check | Result |
 |---|---|
-| Client tests | **254 passed, 0 failed** |
+| Client tests | **257 passed, 0 failed** |
 | API tests | **109 passed, 0 failed** |
-| Total | **363 passed, 0 failed** |
-| Vault lock tests | 3 passed |
+| Total | **366 passed, 0 failed** |
+| Vault lock tests | 3 passed; corrupt token/key tests added (3) |
 | Account deletion tests | 3 API + 4 client |
-| Windows Hello | `net10.0-windows10.0.19041.0` build succeeded |
-| Android biometrics / Keystore | `net10.0-android` build succeeded |
-| Web CSP/HSTS | headers verified on sikobe nginx |
-| Release APK | `b60b4a5b…`, 48,832,882 bytes |
+| Windows Hello | Verified: prompt, unlock, workspace return, auto-lock (2026-12-18) |
+| Android biometrics / Keystore | Verified: fingerprint lock/unlock/auto-lock/restart (2026-12-18) |
+| Web CSP/HSTS | headers verified on sikobe nginx; importmap hash synced |
+| Release APK | `b60b4a5b…`, 48,832,882 bytes (submission build) |
 
-Android sign-in, session persistence, vault-lock enable, **Lock now**, fingerprint unlock, background auto-lock, and fingerprint re-unlock were verified on the emulator (API 35) with an enrolled emulator fingerprint. Auto-lock is deferred from `MainActivity.OnStop` to `OnResume` so the lock page renders on the active UI. Windows Hello compiled; the runtime prompt requires an enrolled Windows Hello device. The web page reached the Avalonia splash under CSP; the login render was not re-verified after the demo tunnel expired.
+Android sign-in, session persistence, vault-lock enable, **Lock now**, fingerprint unlock, background auto-lock, and fingerprint re-unlock were verified on the emulator (API 35) with an enrolled fingerprint (PIN `1234`, finger 1). Windows Hello was verified on the Windows desktop build: Account showed "Windows Hello / fingerprint is available", **Lock now** opened the Windows Hello prompt, the user completed it with their PIN, and the workspace returned; auto-lock is wired to `MainWindow.Deactivated` and was confirmed working. Web sign-in and workspace were verified through the Cloudflare quick tunnel; the nginx CSP allows the inline importmap by SHA-256 and `scripts/update-web-csp.py` refreshes the hash. Cloudflare E2E passed on web, Android, and desktop.

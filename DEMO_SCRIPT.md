@@ -23,7 +23,7 @@ video.
    ```
 4. Install the current APK (rebuilt from `main`):
    ```bash
-   adb install -r artifacts/omnia-android-1.0.0.apk
+   adb install -r artifacts/omnia-android-1.0.0-release.apk
    ```
 5. Start one Desktop client:
    ```bash
@@ -39,9 +39,9 @@ video.
 ## Segment 1 — App runs + tests pass (40s)
 
 - Terminal: `curl -i http://localhost:8080/health` → point at **200 OK**.
-- Terminal: `dotnet test tests/Omnia.Client.Tests` → point at **Passed: 254**.
+- Terminal: `dotnet test tests/Omnia.Client.Tests` → point at **Passed: 257**.
 - Terminal: `dotnet test tests/Omnia.Api.Tests` → point at **Passed: 109**.
-- Say: *"The backend is up and all unit tests are green — 363 tests total."*
+- Say: *"The backend is up and all unit tests are green — 366 tests total."*
 
 ## Segment 2 — US-1 register / sign in on Android (30s)
 
@@ -91,12 +91,12 @@ are suppressed so there is no loop."*
 ## Segment 7 — closing (15s)
 
 - Say: *"That's MVP v1: account-based real-time clip sharing plus automatic two-way clipboard sync,
-  363 unit tests passing, and an Android build that runs end-to-end."*
+  366 unit tests passing, and an Android build that runs end-to-end."*
 
 ---
 
 ### What the recording should visibly contain
-- `200 OK` from `/health` and both test totals (**254** and **109**).
+- `200 OK` from `/health` and both test totals (**257** and **109**).
 - The Android app running on a device/emulator: sign-up, workspace, and the auto-sync toggle.
 - The same clip list on Android and Desktop without a manual refresh.
 - A paste on Android after tapping a clip (proves copy), and a swipe-left delete reflected on Desktop.

@@ -1,7 +1,7 @@
 # Threat Model — Omnia
 
-**Date:** 2026-12-11
-**Scope:** ASP.NET Core API, SignalR hub, Avalonia clients (Desktop, Android, Browser), PostgreSQL, and the nginx/pinggy tunnel used for the demo deployment.
+**Date:** 2026-12-18
+**Scope:** ASP.NET Core API, SignalR hub, Avalonia clients (Desktop, Android, Browser), PostgreSQL, and the nginx/Cloudflare tunnel used for the demo deployment.
 **Method:** asset inventory, trust-boundary analysis, and STRIDE. Every mitigation below is implemented in this repository and points at the file that enforces it. This is a design review, not a penetration test.
 
 Companion documents: [security-review.md](security-review.md) (controls and test evidence), [owasp-top10.md](owasp-top10.md), [masvs.md](masvs.md), [risk-register.md](risk-register.md).
@@ -25,7 +25,7 @@ Supporting secrets (JWT signing key, database credentials) are configuration, no
 [Desktop / Android / Browser]        untrusted, user-controlled
         │  HTTPS (remote) or cleartext loopback (dev only)
         ▼
-[pinggy tunnel / nginx edge]         TLS terminates here; relay can read plaintext
+[Cloudflare quick tunnel / nginx]    TLS terminates at Cloudflare; edge can read plaintext
         │  loopback / private network
         ▼
 [Omnia API + SignalR hub]            trusted compute, non-root, read-only container
@@ -70,8 +70,8 @@ Supporting secrets (JWT signing key, database credentials) are configuration, no
 |---|---|---|---|---|
 | **Credential stuffing** | Account takeover | Replay leaked credentials against `/auth/login` from many addresses | Per-IP 20/min; 5-failure/5-minute per-email lockout; uniform 401; failure metric with alert | Slow, distributed attempts below the lockout threshold |
 | **Stolen refresh token** | Persistent access | Copy `token.dat` or `sessionStorage`, call `/auth/refresh` | Token stored as SHA-256 server-side; single-use rotation; session revocation; 30-day sliding expiry | Whoever refreshes first keeps the session; the victim's next refresh fails |
-| **XSS on browser client** | Token and clip theft | Inject script into the WASM origin, read `sessionStorage`, call the API | 15-minute access token; rotation; immediate revocation on logout; no `localStorage` persistence | No CSP; script can exfiltrate tokens and rendered clips before revocation |
-| **Tunnel MITM** | Read or modify credentials and clips | Compromise or impersonate the public tunnel endpoint | HTTPS-only remote base URLs; HSTS at nginx; SSH-encrypted tunnel transport; hub token short-lived | TLS terminates at pinggy, so the relay edge sees plaintext; no certificate pinning |
+| **XSS on browser client** | Token and clip theft | Inject script into the WASM origin, read `sessionStorage`, call the API | CSP + HSTS at nginx; 15-minute access token; rotation; immediate revocation on logout; no `localStorage` persistence | A same-origin script or browser extension can still read `sessionStorage` and exfiltrate tokens and rendered clips before revocation |
+| **Tunnel MITM** | Read or modify credentials and clips | Compromise or impersonate the public tunnel endpoint | HTTPS-only remote base URLs; HSTS at nginx; encrypted outbound cloudflared tunnel; hub token short-lived | TLS terminates at Cloudflare's edge, so the edge can see plaintext; no certificate pinning |
 | **APK tampering** | Backdoored client | Re-sign or patch the APK and distribute it | Release signature v1+v2+v3; `debuggable=false`; no secrets embedded | Users who disable signature verification or install from untrusted sources are exposed |
 | **Clipboard snooping** | Capture secrets | Another app or clipboard manager reads the clipboard Omnia syncs | Foreground-only polling on Android; user pause toggle; 8 KiB cap; no clipboard history stored | Any app with clipboard access on the same device can read the same content |
 | **Replay of hub token** | Subscribe to another user's clips | Capture `?access_token=` and open `/hubs/clips` | 60-second hub-audience token; rejected on REST; access tokens rejected on the hub; per-user groups | Live capture within 60 seconds grants read access to that user's new clips |

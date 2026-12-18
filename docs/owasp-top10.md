@@ -1,7 +1,7 @@
 # OWASP Top 10 (2021) Analysis — Omnia
 
-**Date:** 2026-12-11  
-**Scope:** ASP.NET Core API, Avalonia Desktop/Android/iOS/Browser clients, nginx/Tailscale/pinggy deployment, PostgreSQL.  
+**Date:** 2026-12-18  
+**Scope:** ASP.NET Core API, Avalonia Desktop/Android/iOS/Browser clients, nginx/Tailscale/Cloudflare Tunnel deployment, PostgreSQL.  
 **Method:** static review of code and deployment, unit/integration tests, NuGet vulnerability scan, APK inspection (`apksigner`, `aapt`). This is an engineering self-assessment, not a penetration test or certification.
 
 ## Summary
@@ -12,7 +12,7 @@
 | A02 | Cryptographic Failures | **Partial** | TLS, DPAPI/AES-GCM, PBKDF2, refresh-token hashing; browser tokens are plaintext `sessionStorage`; DB at-rest encryption is delegated. |
 | A03 | Injection | **Mitigated** | EF Core parameterization, no user-controlled raw SQL (the only raw SQL is a constant `SELECT 1` health probe), input validation, 8 KiB cap, logs redact query/body. |
 | A04 | Insecure Design | **Partial** | Server-authoritative design, short tokens, rotation, revocation; STRIDE/abuse cases in `docs/threat-model.md`; no external design review. |
-| A05 | Security Misconfiguration | **Partial** | Secrets validated, non-root/read-only API, loopback binds, CORS allow-list; web host sets CSP/HSTS; the demo tunnel still terminates TLS at pinggy. |
+| A05 | Security Misconfiguration | **Partial** | Secrets validated, non-root/read-only API, loopback binds, CORS allow-list; web host sets CSP/HSTS; the demo tunnel terminates TLS at Cloudflare's edge. |
 | A06 | Vulnerable and Outdated Components | **Partial** | No vulnerable NuGet packages (`Microsoft.Bcl.Cryptography` pinned to 10.0.16); CI adds SBOM and Trivy image scan; base images still use tags. |
 | A07 | Identification and Authentication Failures | **Mitigated** | PBKDF2 password hashing, 8–128 character policy, 5-failure lockout, auth rate limit, 15-minute JWT, rotating refresh tokens, immediate revocation. No MFA/password reset (out of scope). |
 | A08 | Software and Data Integrity Failures | **Partial** | Release-signed APK v1+v2+v3; CI SBOM; no dependency signature or auto-update. |
@@ -53,7 +53,7 @@
 - API container runs non-root with a read-only root filesystem, dropped capabilities, and loopback-only PostgreSQL.
 - CORS is an explicit allow-list; API and database ports are not publicly exposed.
 - `deploy/nginx.conf` sets HSTS for the API host.
-- **Gaps:** CSP/HSTS are set by `deploy/omnia-web.conf`; the live demo uses a pinggy tunnel (TLS terminates at pinggy); the demo APK is debug-signed (the submission APK is release-signed).
+- **Gaps:** CSP/HSTS are set by `deploy/omnia-web.conf`; the live demo uses a Cloudflare quick tunnel (TLS terminates at Cloudflare's edge; the origin is HTTP over the outbound tunnel); the tunnel APK and submission APK are release-signed.
 
 ## A06 — Vulnerable and Outdated Components
 

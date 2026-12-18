@@ -26,7 +26,7 @@ below is reproducible with the commands in this document.
 
 ### Trust model and open gaps
 
-- The public demo URL is a **pinggy HTTPS tunnel**: TLS terminates at pinggy, which forwards over an encrypted SSH tunnel to the server. The relay edge sees plaintext; for production use a named Cloudflare tunnel or self-hosted TLS on the relay.
+- The public demo URL is a **Cloudflare quick tunnel**: TLS terminates at Cloudflare's edge, which forwards over the outbound `cloudflared` tunnel to nginx. The Cloudflare edge can see plaintext; for production use a named Cloudflare tunnel with access controls or self-hosted TLS on the relay.
 - Browser tokens live in plaintext `sessionStorage`; CSP/HSTS are now set, but XSS can still read the token. Short lifetimes, rotation, and revocation reduce the window but do not encrypt it.
 - Database at-rest encryption is delegated to PostgreSQL/volume encryption; there is no end-to-end encryption by design.
 - Android backup is disabled, but a rooted device or a compromised app sandbox can still read app-private files; the vault lock is a local UI gate, not a server control.

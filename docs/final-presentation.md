@@ -1,4 +1,4 @@
-# Omnia — Presentasi Proyek Akhir
+# Omnia · Presentasi Proyek Akhir
 
 **Rekayasa Perangkat Lunak · 2026**
 
@@ -7,12 +7,12 @@
 ## 1. Masalah dan pengguna sasaran
 
 - Memindahkan teks pendek (URL, alamat, potongan kode) antar perangkat sendiri masih merepotkan.
-- Solusi umum: email ke diri sendiri, chat, atau aplikasi catatan — akun tambahan, langkah manual, sering basi.
+- Solusi umum: email ke diri sendiri, chat, atau aplikasi catatan. Butuh akun tambahan, langkah manual, dan sering basi.
 - Banyak alat clipboard sync memerlukan pairing, hanya satu OS, atau lewat cloud pihak ketiga.
-- **Pengguna sasaran:** satu orang dengan dua perangkat atau lebih; self-hoster yang ingin relay di hardware sendiri; tim kecil/keluarga dengan akun terisolasi.
-- **Omnia:** akun adalah kanal sinkronisasi — tanpa pairing, real-time, bisa di-host sendiri.
+- **Pengguna sasaran:** satu orang dengan dua perangkat atau lebih; self-hoster yang ingin relay di hardware sendiri; tim kecil atau keluarga dengan akun terisolasi.
+- **Omnia:** akun dipakai sebagai kanal sinkronisasi. Tanpa pairing, real-time, dan bisa di-host sendiri.
 
-**Catatan pembicara:** mulai dari kebiasaan nyata — copy di laptop, butuh di ponsel. Tekankan "tanpa pairing" dan "self-hosted".
+**Catatan pembicara:** mulai dari kebiasaan sehari-hari: copy di laptop, lalu butuh di ponsel. Tekankan bahwa Omnia tidak butuh pairing dan bisa di-host di server sendiri.
 
 ---
 
@@ -29,9 +29,9 @@
 | Cache baca terenkripsi + cold start offline | Selesai |
 | Self-hosted: PostgreSQL, migrasi, health check | Selesai |
 
-**Di luar lingkup v1.0:** file/gambar/rich text, enkripsi end-to-end, tulis offline, multi-instance, reset password, distribusi store. Klip **teks murni**, maksimum 8 KiB.
+**Di luar lingkup v1.0:** file, gambar, rich text, enkripsi end-to-end, tulis offline, multi-instance, reset password, distribusi store. Klip berupa teks murni, maksimal 8 KiB.
 
-**Catatan pembicara:** sebutkan bahwa batasan ini keputusan lingkup, bukan bug — dan alasannya (fokus pada sinkronisasi teks yang andal).
+**Catatan pembicara:** sebutkan bahwa batasan ini keputusan lingkup. Klip berupa teks murni, maksimal 8 KiB; sinkronisasi clipboard OS berbeda antar platform.
 
 ---
 
@@ -39,56 +39,66 @@
 
 ```mermaid
 flowchart LR
-  D[Desktop Avalonia] --> N[nginx atau tunnel]
-  A[Android Avalonia] --> N
-  I[iOS Avalonia] --> N
-  W[Browser WASM] --> N
+  subgraph Clients[Clients]
+    direction TB
+    D[Desktop Avalonia]
+    A[Android Avalonia]
+    I[iOS Avalonia]
+    W[Browser WASM]
+  end
+  D --> N[nginx atau tunnel]
+  A --> N
+  I --> N
+  W --> N
   N --> API[ASP.NET Core API]
   API --> DB[(PostgreSQL 17)]
   API --> H[SignalR hub]
-  H --> D
-  H --> A
-  H --> I
-  H --> W
+  H -. realtime .-> N
 ```
+
+Semua klien ada di sisi kiri. SignalR mengirim update melalui tunnel ke klien.
 
 - Klien Avalonia (Desktop, Android, Browser) memakai satu pustaka UI/MVVM bersama.
 - API ASP.NET Core menangani auth JWT, CRUD klip, dan hub SignalR.
-- PostgreSQL menyimpan user, refresh token, dan klip; migrasi dijalankan job terpisah.
+- PostgreSQL 17 menyimpan user, refresh token, dan klip; migrasi dijalankan job terpisah.
 - nginx menyajikan klien browser dan mem-proxy `/auth`, `/clips`, `/hubs` pada origin yang sama.
-- SignalR mem-broadcast klip baru/hapus ke semua koneksi milik akun; reconnect mengambil ulang halaman terbaru.
+- SignalR mengirim klip baru atau penghapusan ke semua koneksi akun; reconnect mengambil ulang halaman.
 - Klien menyimpan sesi dan cache baca terenkripsi; server tetap otoritatif.
 
-**Catatan pembicara:** tunjuk satu alur: UI → API → PostgreSQL → broadcast SignalR → UI perangkat lain.
+**Catatan pembicara:** tunjuk alur dari kiri ke kanan: klien, tunnel, API, PostgreSQL, lalu SignalR.
+
+**Catatan Q&A:** "Kenapa Avalonia, bukan Flutter/React Native?" Instruksi awalnya Flutter atau React Native, dan kami memilih Avalonia dengan sadar. Alasan pertama, tim dan API sudah di .NET: klien, API, dan tes memakai C# dan kontrak yang sama, jadi tidak ada dua toolchain. Alasan kedua, fokus kami seimbang antara desktop dan mobile. Avalonia memberi desktop native, Android, dan browser dari satu codebase; Flutter dan React Native lebih kuat di mobile, tetapi desktop dan web butuh lapisan tambahan. Tradeoff-nya: ekosistem mobile Flutter/RN lebih matang, Avalonia Android/iOS lebih baru, iOS belum kami uji, dan APK sekitar 49 MB. Untuk produksi mobile-first, Flutter/RN lebih aman; untuk proyek dengan desktop dan API .NET, Avalonia lebih masuk akal.
 
 ---
 
 ## 4. Demo langsung
 
-**Satu akun di tiga klien.** URL demo hari ini: `https://omcfn-173-254-205-77.free.pinggy.net` (klik **Enter site** sekali di browser).
+**Satu akun di tiga klien.** URL demo: `https://lead-combines-sees-criterion.trycloudflare.com` (Cloudflare quick tunnel, HTTPS tanpa interstitial).
 
-1. **Daftar** di Android (emulator/HP) → workspace muncul dengan status **Live**.
-2. **Kirim klip** dari Android → muncul di Desktop dan browser tanpa refresh.
-3. **Tap klip** di Android → tersalin ke clipboard; tempel untuk membuktikan.
-4. **Swipe kiri** klip → terhapus di semua klien.
-5. **Account → Back to clips** → kembali ke workspace tanpa logout.
-6. **Kirim input kosong** → pesan validasi inline; tidak ada klip baru.
+Akun demo: `cf-e2e-1797516703@example.com` / `correct-horse-battery-staple`.
 
-**Fallback:** jika tunnel mati, gunakan `adb reverse tcp:8080 tcp:8080` dengan API lokal dan APK default, atau tunjukkan rekaman/screenshot.
+1. **Masuk** di Android (emulator atau HP), lalu workspace muncul dengan status **Live**.
+2. **Kirim klip** dari Android; klip muncul di Desktop dan browser tanpa refresh.
+3. **Tap klip** di Android untuk menyalin, lalu tempel di aplikasi lain.
+4. **Swipe kiri** klip untuk menghapusnya di semua klien.
+5. **Account → Back to clips** untuk kembali ke workspace tanpa logout.
+6. **Kirim input kosong**; validasi muncul inline dan tidak ada klip baru.
 
-**Catatan pembicara:** jangan menunggu terlalu lama; jika jaringan lambat, lanjut ke slide berikutnya dan kembali ke demo.
+**Fallback:** kalau tunnel mati, gunakan `adb reverse tcp:8080 tcp:8080` dengan API lokal dan APK default, atau tampilkan rekaman/screenshot.
+
+**Catatan pembicara:** jangan menunggu terlalu lama. Kalau jaringan lambat, lanjut ke slide berikutnya dan kembali ke demo.
 
 ---
 
 ## 5. Respons terhadap kegagalan
 
-- **Input kosong:** tombol Send tidak membuat klip; muncul "Type a clip before sending." di klien dan validasi server.
+- **Input kosong:** tombol Send tidak membuat klip. Muncul "Type a clip before sending." di klien dan validasi server.
 - **Server tidak terjangkau:** notifikasi "Could not reach the server" dengan **Try again**; form tetap bisa dipakai.
 - **Sesi kedaluwarsa:** kembali ke login dengan pesan "Session expired".
 - **Koneksi hub putus:** status **Reconnecting**; setelah pulih, daftar diambil ulang.
-- **Cache rusak/terpotong:** cache dihapus dan diabaikan, bukan crash.
+- **Cache rusak atau terpotong:** cache dihapus dan diabaikan; aplikasi tetap jalan.
 
-**Catatan pembicara:** tunjukkan satu kegagalan saja (input kosong paling cepat), lalu sebutkan yang lain.
+**Catatan pembicara:** tunjukkan satu kegagalan saja, misalnya input kosong, lalu sebutkan yang lain.
 
 ---
 
@@ -108,30 +118,40 @@ flowchart LR
 - Android E2E: register → workspace → buat klip terlihat di UI.
 - CI: build, unit test, API test (Testcontainers), Docker context, desktop E2E; workflow Android manual.
 
-**Catatan pembicara:** angka harus persis; sebutkan bahwa 363 adalah unit test, E2E terpisah.
+**Catatan pembicara:** angka harus persis: 257 tes klien, 109 tes API, total 366 unit test. E2E dihitung terpisah.
 
 ---
 
 ## 7. UAT: temuan penting dan tindak lanjut
 
-**Temuan:** saat pengujian manual Desktop, klip dari perangkat lain **muncul di daftar** tetapi **tidak masuk ke clipboard OS**.
+**Temuan:** saat pengujian manual Desktop, klip dari perangkat lain muncul di daftar, tetapi tidak masuk ke clipboard OS.
 
-**Akar masalah:** penulisan clipboard berjalan di thread callback SignalR; clipboard Avalonia hanya boleh diakses di UI thread. Penulisan gagal diam-diam (exception ditelan).
+**Akar masalah:** penulisan clipboard berjalan di thread callback SignalR; clipboard Avalonia hanya boleh diakses di UI thread. Penulisan gagal diam-diam karena exception ditelan.
 
 **Perbaikan:** `AvaloniaClipboardService` memarshal baca/tulis ke `Dispatcher.UIThread`; ditambahkan fast path saat window belum terpasang.
 
-**Verifikasi ulang:** kedua arah diuji langsung — `Set-Clipboard` → klip di server; `POST /clips` → teks muncul di clipboard OS.
+**Verifikasi ulang:** kedua arah diuji langsung: `Set-Clipboard` → klip di server; `POST /clips` → teks muncul di clipboard OS.
 
-**Tindak lanjut / keterbatasan:** UAT masih internal (belum ada pengguna eksternal). Dampaknya: temuan seperti ini bisa lolos dari unit test karena fake clipboard; pengujian manual dengan OS clipboard nyata perlu masuk checklist rilis.
+**Tindak lanjut / keterbatasan:** UAT masih internal; belum ada pengguna eksternal. Temuan seperti ini bisa lolos dari unit test karena fake clipboard, jadi pengujian manual dengan OS clipboard nyata perlu masuk checklist rilis.
 
-**Catatan pembicara:** ini bukti proses engineering — bug nyata ditemukan, diperbaiki, dan diverifikasi, bukan hanya demo happy path.
+**Catatan pembicara:** ini contoh proses engineering: bug ditemukan lewat pengujian manual, diperbaiki, dan diverifikasi ulang.
 
 ---
 
-## 8. Status dan langkah berikutnya
+## 8. Keamanan & hardening
 
-- **Selesai:** MVP teks, real-time sync, clipboard Desktop/Android, cache offline, deployment privat + tunnel HTTPS, APK terverifikasi.
+- **Vault lock:** fingerprint Android dan Windows Hello; Lock now; auto-lock saat app ke background atau window deactivated; layar terkunci tanpa fallback. Terverifikasi: lock, unlock, auto-lock, restart.
+- **Token & cache:** DPAPI / AES-GCM; token store pulih dari file basi atau rusak; cache baca terenkripsi; server tetap otoritatif. Terverifikasi: corrupt token/key test (257 client tests).
+- **Web:** CSP + HSTS; importmap diizinkan lewat SHA-256; script refresh hash; nginx same-origin proxy. Terverifikasi: login dan workspace via Cloudflare.
+- **APK & supply chain:** release-signed v1+v2+v3; APK submission terpisah dari tunnel APK; SBOM + Trivy di CI; OWASP/threat model docs.
+- **Risiko tersisa:** TLS quick tunnel berakhir di edge Cloudflare. Untuk produksi, pakai named tunnel dengan access control atau TLS self-hosted.
+
+---
+
+## 9. Status dan langkah berikutnya
+
+- **Selesai:** MVP teks, real-time sync, clipboard Desktop/Android, cache offline, deployment privat + Cloudflare HTTPS, APK release-signed, vault lock fingerprint/Windows Hello, E2E tiga klien.
 - **Terbuka:** rekaman `demo.mp4`, UAT pengguna eksternal, dukungan file/gambar (di luar lingkup), enkripsi end-to-end.
-- **Pelajaran:** pisahkan lapisan UI/OS dari logika; uji jalur clipboard dengan OS nyata; jaga server tetap otoritatif.
+- **Pelajaran:** pisahkan lapisan UI/OS dari logika; uji jalur clipboard dengan OS nyata; server tetap otoritatif; E2E menemukan bug yang unit test lewatkan.
 
-**Catatan pembicara:** tutup dengan satu kalimat: "Omnia memindahkan teks antar perangkat sendiri dalam hitungan detik, tanpa pairing, dan bisa di-host sendiri."
+**Catatan pembicara:** tutup dengan satu kalimat: "Omnia memindahkan teks antar perangkat Anda tanpa pairing, dalam hitungan detik, dan bisa Anda host sendiri."

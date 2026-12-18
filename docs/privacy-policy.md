@@ -60,7 +60,7 @@ We do not use the data for profiling, advertising, or automated decision-making.
 
 - **No analytics, advertising, tracking pixels, or third-party SDKs.**
 - **No selling or renting of personal data.**
-- Data leaves the deployment only through infrastructure the operator chooses (for example a hosting provider, a TLS-terminating tunnel such as pinggy or Cloudflare Tunnel, or a backup target). Those providers process data on the operator's behalf and are the operator's responsibility to disclose.
+- Data leaves the deployment only through infrastructure the operator chooses (for example a hosting provider, a TLS-terminating tunnel such as Cloudflare Tunnel or a self-hosted TLS reverse proxy, or a backup target). Those providers process data on the operator's behalf and are the operator's responsibility to disclose.
 - The upstream Omnia project receives no data from a deployment.
 
 ## 7. Your choices and rights
