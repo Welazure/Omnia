@@ -12,6 +12,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <OmniaApiBaseUrl Condition="'$(OmniaApiBaseUrl)' == ''">http://localhost:8080</OmniaApiBaseUrl>
     <OmniaAllowInsecureHttp Condition="'$(OmniaAllowInsecureHttp)' == ''">false</OmniaAllowInsecureHttp>
+    <OmniaAllowScreenshots Condition="'$(OmniaAllowScreenshots)' == ''">false</OmniaAllowScreenshots>
   </PropertyGroup>
 
   <ItemGroup>
@@ -47,7 +48,7 @@
     </PropertyGroup>
     <WriteLinesToFile
       File="$(_BuildInfoFile)"
-      Lines="namespace Omnia.Client.Android%3B internal static class BuildInfo { internal const string ApiBaseUrl = &quot;$(OmniaApiBaseUrl)&quot;%3B internal const bool AllowInsecureHttp = $(OmniaAllowInsecureHttp.ToLowerInvariant())%3B }"
+      Lines="namespace Omnia.Client.Android%3B internal static class BuildInfo { internal const string ApiBaseUrl = &quot;$(OmniaApiBaseUrl)&quot;%3B internal const bool AllowInsecureHttp = $(OmniaAllowInsecureHttp.ToLowerInvariant())%3B internal const bool AllowScreenshots = $(OmniaAllowScreenshots.ToLowerInvariant())%3B }"
       Overwrite="true" />
     <ItemGroup>
       <Compile Include="$(_BuildInfoFile)" />

@@ -25,7 +25,11 @@ public class MainActivity : AvaloniaMainActivity
         Current = this;
 
         // Clips are sensitive; keep them out of screenshots and the recents preview.
-        Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+        // Demo builds can opt out with -p:OmniaAllowScreenshots=true.
+        if (!BuildInfo.AllowScreenshots)
+        {
+            Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+        }
     }
 
     protected override void OnStop()
