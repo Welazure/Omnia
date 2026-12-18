@@ -100,4 +100,15 @@ set with sudo).
 - Restart: `docker compose --profile web up -d`
 - Logs: `docker compose logs -f api web`
 - Stop: `docker compose --profile web down` (never `-v` unless you intend to delete the database)
-- The stack has no public ingress; do not open ports 8085/8090 on the host firewall.
+- The stack has no public ingress; do not open ports 8085/8090 on the host firewall. Public demos use an outbound Cloudflare quick tunnel (`cloudflared tunnel --url http://100.94.4.92:8090 --protocol http2`).
+
+## Refreshing the web CSP after a rebuild
+
+The browser build emits an inline importmap in `index.html`; the nginx CSP allows that exact script by SHA-256. After rebuilding the browser client, refresh the hash before deploying:
+
+```bash
+py -3 scripts/update-web-csp.py
+# then deploy artifacts/browser-cf/wwwroot and deploy/omnia-web.conf, and restart web
+```
+
+The hash changes on every build; never edit it by hand. A blank web page with a CSP violation in the console means the hash is stale.
