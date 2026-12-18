@@ -60,25 +60,28 @@ jobs:
             -o artifacts/android
 
       - name: Verify and collect APK
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          VERSION="${VERSION:-1.0.0}"
           apk=$(find artifacts/android -name '*-Signed.apk' | head -1)
           test -n "$apk" || apk=$(find artifacts/android -name '*.apk' | head -1)
           test -n "$apk"
-          cp "$apk" artifacts/omnia-android-1.0.0.apk
+          cp "$apk" "artifacts/omnia-android-$VERSION.apk"
           aapt=$(ls "$ANDROID_SDK_ROOT"/build-tools/*/aapt | sort -V | tail -1)
-          "$aapt" dump badging artifacts/omnia-android-1.0.0.apk \
+          "$aapt" dump badging "artifacts/omnia-android-$VERSION.apk" \
             | tee artifacts/badging.txt
           grep -q "package: name='com.welazure.omnia'" artifacts/badging.txt
-          grep -q "versionName='1.0.0'" artifacts/badging.txt
-          sha256sum artifacts/omnia-android-1.0.0.apk | tee artifacts/omnia-android-1.0.0.apk.sha256
-          unzip -l artifacts/omnia-android-1.0.0.apk | head -20
+          grep -q "versionName='$VERSION'" artifacts/badging.txt
+          sha256sum "artifacts/omnia-android-$VERSION.apk" | tee "artifacts/omnia-android-$VERSION.apk.sha256"
+          unzip -l "artifacts/omnia-android-$VERSION.apk" | head -20
 
       - uses: actions/upload-artifact@v4
         with:
           name: omnia-android-apk
           path: |
-            artifacts/omnia-android-1.0.0.apk
-            artifacts/omnia-android-1.0.0.apk.sha256
+            artifacts/omnia-android-*.apk
+            artifacts/omnia-android-*.apk.sha256
             artifacts/badging.txt
           if-no-files-found: error
