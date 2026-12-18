@@ -4,6 +4,7 @@
 Run: py -3 scripts/build-final-presentation.py
 Requires: python-pptx, Pillow.
 """
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -16,7 +17,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "final-presentation.pptx"
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "final-presentation.pptx"
 SHOT_SRC = ROOT / "artifacts" / "cf-web-with-desktop-clip.png"
 SHOT = ROOT / "artifacts" / "deck-web.png"
 
@@ -231,12 +232,12 @@ def build():
     bar.fill.fore_color.rgb = ACCENT
     bar.line.fill.background()
     bar.shadow.inherit = False
-    add_text(s, 0.68, 2.82, 7.0, 1.25, "Satu akun untuk\nsemua perangkat Anda.", 27, TEXT, bold=True, line_spacing=1.05)
+    add_text(s, 0.68, 2.82, 7.0, 1.25, "Sinkronkan clipboard\nantar perangkat Anda.", 32, TEXT, bold=True, line_spacing=1.05)
     add_text(s, 0.7, 4.35, 6.6, 0.8,
-             "Tanpa pairing, sinkron real-time, dan bisa\ndi-host di server sendiri.", 13.5, MUTED, line_spacing=1.2)
+             "Copy di satu perangkat, tempel di perangkat lain.\nSinkron real-time, tanpa pairing, bisa di-host sendiri.", 13.5, MUTED, line_spacing=1.2)
     add_chip(s, 0.7, 5.45, 1.55, 0.38, "Self-hosted", GREEN, line=RGBColor(0x1F, 0x5A, 0x46))
     add_chip(s, 2.38, 5.45, 1.95, 0.38, "Real-time SignalR", ACCENT, line=RGBColor(0x2A, 0x38, 0x6A))
-    add_chip(s, 4.46, 5.45, 1.5, 0.38, "Vault lock", AMBER, line=RGBColor(0x5C, 0x47, 0x16))
+    add_chip(s, 4.46, 5.45, 1.5, 0.38, "Teks 8 KiB", AMBER, line=RGBColor(0x5C, 0x47, 0x16))
     add_text(s, 0.7, 6.75, 6.5, 0.25, "Omnia v1.0 · 2026", 9.5, DIM)
 
     add_card(s, 8.25, 1.35, 4.45, 4.95, fill=SURFACE, line=BORDER, radius=0.1)
@@ -581,7 +582,7 @@ def build():
     bar.fill.fore_color.rgb = ACCENT
     bar.line.fill.background()
     bar.shadow.inherit = False
-    add_text(s, 0.68, 3.02, 7.0, 1.1, "Satu akun untuk\nsemua perangkat Anda.", 24, MUTED, line_spacing=1.1)
+    add_text(s, 0.68, 3.02, 7.0, 1.1, "Sinkronkan clipboard\nantar perangkat Anda.", 26, MUTED, line_spacing=1.1)
     add_text(s, 0.7, 4.55, 11.5, 0.3, "Demo: https://lead-combines-sees-criterion.trycloudflare.com", 12, ACCENT, font=MONO)
     add_text(s, 0.7, 6.35, 8, 0.25, "Presentasi Proyek Akhir · Rekayasa Perangkat Lunak · 2026", 9.5, DIM)
     add_card(s, 8.55, 1.5, 4.1, 3.6, fill=SURFACE, line=BORDER, radius=0.1)

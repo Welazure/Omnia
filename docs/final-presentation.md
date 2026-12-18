@@ -1,5 +1,7 @@
 # Omnia · Presentasi Proyek Akhir
 
+**Sinkronkan clipboard antar perangkat Anda.**
+
 **Rekayasa Perangkat Lunak · 2026**
 
 ---
