@@ -77,3 +77,6 @@ backups/
 
 # CodeGraph index (tooling state)
 .codegraph/
+
+# Office lock files
+~$*
