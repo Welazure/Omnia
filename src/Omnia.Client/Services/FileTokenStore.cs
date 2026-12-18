@@ -98,8 +98,29 @@ public sealed class FileTokenStore : ITokenStore
         }
 
         var protectedBytes = await File.ReadAllBytesAsync(TokenPath, cancellationToken);
-        var plaintext = Unprotect(protectedBytes);
-        return JsonSerializer.Deserialize<StoredSession>(plaintext) ?? new StoredSession();
+
+        byte[] plaintext;
+        try
+        {
+            plaintext = Unprotect(protectedBytes);
+        }
+        catch (Exception exception) when (exception is CryptographicException or ArgumentException)
+        {
+            // A stale DPAPI blob (another user/machine), a re-keyed AES file, or a truncated
+            // write is indistinguishable from being signed out. Drop it so sign-in can save.
+            TryDelete(TokenPath);
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<StoredSession>(plaintext) ?? new StoredSession();
+        }
+        catch (JsonException)
+        {
+            TryDelete(TokenPath);
+            return null;
+        }
     }
 
     private async Task WriteUnlockedAsync(StoredSession session, CancellationToken cancellationToken)
@@ -161,7 +182,11 @@ public sealed class FileTokenStore : ITokenStore
     {
         if (File.Exists(KeyPath))
         {
-            return File.ReadAllBytes(KeyPath);
+            var existing = File.ReadAllBytes(KeyPath);
+            if (existing.Length == 32)
+            {
+                return existing;
+            }
         }
 
         var key = RandomNumberGenerator.GetBytes(32);
@@ -175,6 +200,23 @@ public sealed class FileTokenStore : ITokenStore
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 

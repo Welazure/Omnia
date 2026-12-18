@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using Omnia.Client.Services;
 
 namespace Omnia.Client.Tests;
@@ -101,6 +102,41 @@ public sealed class FileTokenStoreTests : IDisposable
 
         Assert.Null(await store.GetTokenAsync(CancellationToken.None));
         Assert.Null(await store.GetRefreshTokenAsync(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(64)]
+    public async Task CorruptTokenFile_IsIgnoredAndCanBeSaved(int length)
+    {
+        Directory.CreateDirectory(directory);
+        await File.WriteAllBytesAsync(
+            Path.Combine(directory, "token.dat"),
+            RandomNumberGenerator.GetBytes(length));
+
+        var store = new FileTokenStore(directory);
+
+        Assert.Null(await store.GetTokenAsync(CancellationToken.None));
+
+        await store.SaveTokenAsync("fresh-token", CancellationToken.None);
+        Assert.Equal("fresh-token", await store.GetTokenAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CorruptKeyFile_IsRegenerated()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // DPAPI does not use token.key on Windows.
+        }
+
+        Directory.CreateDirectory(directory);
+        await File.WriteAllBytesAsync(Path.Combine(directory, "token.key"), [1, 2, 3]);
+
+        var store = new FileTokenStore(directory);
+        await store.SaveTokenAsync("fresh-token", CancellationToken.None);
+
+        Assert.Equal("fresh-token", await store.GetTokenAsync(CancellationToken.None));
     }
 
     public void Dispose()
