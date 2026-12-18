@@ -19,12 +19,12 @@
 ## 2. Fitur yang selesai vs target awal
 
 | Target MVP | Status |
-|---|---|
+| --- | --- |
 | Akun email/password, JWT + refresh token berputar | Selesai |
 | Daftar klip real-time antar perangkat (SignalR) | Selesai |
 | Buat, copy, hapus klip; validasi input kosong | Selesai |
 | Sinkronisasi clipboard OS dua arah | Desktop: penuh; Android: best-effort; iOS/Browser: manual |
-| Vault lock (Windows Hello / fingerprint) | Selesai: toggle di Account, layar terkunci, unlock biometrik |
+| Vault lock (Windows Hello / fingerprint) | Selesai dan terverifikasi |
 | Toggle pause yang tersimpan | Selesai |
 | Cache baca terenkripsi + cold start offline | Selesai |
 | Self-hosted: PostgreSQL, migrasi, health check | Selesai |
@@ -105,12 +105,14 @@ Akun demo: `cf-e2e-1797516703@example.com` / `correct-horse-battery-staple`.
 ## 6. Pengujian
 
 | Lapisan | Hasil |
-|---|---|
-| Unit test klien | **254 passed, 0 failed** |
+| --- | --- |
+| Unit test klien | **257 passed, 0 failed** |
 | Unit/integration test API | **109 passed, 0 failed** |
-| **Total unit test** | **363 passed, 0 failed** |
+| **Total unit test** | **366 passed, 0 failed** |
 | Desktop UI E2E (API + PostgreSQL nyata) | **8 passed, 0 failed** |
-| Android smoke E2E (emulator) | **PASS** pada APK `79f2366f…` |
+| Android smoke E2E (emulator) | **PASS** pada APK release-signed tunnel |
+| Cloudflare E2E (web, Android, desktop) | **PASS**: sign-in, sync real-time, validasi input |
+| Biometrik (fingerprint Android, Windows Hello) | **PASS**: lock, unlock, auto-lock |
 | Sinkronisasi Desktop ↔ Android | **Manual PASS** dua arah |
 
 - Unit test fokus aturan bisnis: auth, user scoping, duplikat berurutan, debounce/coalesce, echo suppression, pause, cache, reconnect.
